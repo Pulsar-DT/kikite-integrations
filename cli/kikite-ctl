@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""Cross-platform zero-dependency CLI for the Kikite Desktop IPC Protocol v1."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any, Iterator
+
+DEFAULT_URL = "http://127.0.0.1:47823"
+
+
+def discovery_file_path() -> Path | None:
+    if sys.platform.startswith("linux"):
+        xdg = os.environ.get("XDG_RUNTIME_DIR", "").strip()
+        if xdg:
+            return Path(xdg) / "kikite" / "ipc.json"
+        home = os.environ.get("HOME", "").strip()
+        if home:
+            return Path(home) / ".cache" / "kikite" / "ipc.json"
+        return None
+    if sys.platform == "darwin":
+        home = os.environ.get("HOME", "").strip()
+        if home:
+            return Path(home) / "Library" / "Application Support" / "kikite" / "ipc.json"
+        return None
+    if sys.platform == "win32":
+        base = (os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or "").strip()
+        if base:
+            return Path(base) / "kikite" / "ipc.json"
+        return None
+    return None
+
+
+def resolve_base_url(explicit_url: str | None = None) -> str:
+    if explicit_url:
+        return explicit_url.rstrip("/")
+    env_url = os.environ.get("KIKITE_IPC_URL", "").strip()
+    if env_url:
+        return env_url.rstrip("/")
+    disc = discovery_file_path()
+    if disc and disc.is_file():
+        try:
+            data = json.loads(disc.read_text(encoding="utf-8"))
+            url = str(data.get("url", "")).strip()
+            if url:
+                return url.rstrip("/")
+        except (OSError, ValueError):
+            pass
+    return DEFAULT_URL
+
+
+def http_get_json(base_url: str, path: str, timeout: float = 3.0) -> Any:
+    req = urllib.request.Request(f"{base_url}{path}", method="GET")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def http_get_bytes(base_url: str, path: str, timeout: float = 5.0) -> tuple[bytes, str]:
+    req = urllib.request.Request(f"{base_url}{path}", method="GET")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        content_type = resp.headers.get("Content-Type", "application/octet-stream")
+        return resp.read(), content_type
+
+
+def http_post_control(
+    base_url: str,
+    action: str,
+    value: Any = None,
+    timeout: float = 3.0,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {"action": action}
+    if value is not None:
+        payload["value"] = value
+    raw = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        f"{base_url}/control",
+        data=raw,
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def iter_sse_states(base_url: str, timeout: float = 60.0) -> Iterator[dict[str, Any]]:
+    req = urllib.request.Request(
+        f"{base_url}/events",
+        method="GET",
+        headers={"Accept": "text/event-stream"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        event_name = "message"
+        data_lines: list[str] = []
+        for raw_line in resp:
+            line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+            if not line:
+                if data_lines:
+                    payload = "\n".join(data_lines)
+                    data_lines.clear()
+                    if event_name == "state":
+                        try:
+                            yield json.loads(payload)
+                        except ValueError:
+                            pass
+                event_name = "message"
+                continue
+            if line.startswith(":"):
+                continue
+            if line.startswith("event:"):
+                event_name = line[6:].strip()
+            elif line.startswith("data:"):
+                data_lines.append(line[5:].lstrip())
+
+
+def format_ms(ms: int) -> str:
+    total = max(0, int(ms) // 1000)
+    return f"{total // 60}:{total % 60:02d}"
+
+
+def print_human_status(state: dict[str, Any]) -> None:
+    track = state.get("track")
+    if not isinstance(track, dict):
+        print("Stopped (no track loaded)")
+        return
+    icon = "▶" if state.get("playing") else "⏸"
+    star = " ★" if state.get("starred") else ""
+    artist = track.get("artist") or "Unknown Artist"
+    title = track.get("title") or "Unknown Track"
+    pos = format_ms(state.get("positionMs", 0))
+    dur = format_ms(state.get("durationMs", 0))
+    vol = int(round(float(state.get("volume", 1.0)) * 100))
+    print(f"{icon} {artist} — {title}{star}  [{pos} / {dur}]  vol {vol}%")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="kikite-ctl",
+        description="Control and inspect a running Kikite Desktop instance via IPC v1.",
+    )
+    p.add_argument("--url", help="Override Kikite IPC URL (default: auto-discover via ipc.json)")
+    p.add_argument("--json", action="store_true", help="Output raw JSON where applicable")
+
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("health", help="Check IPC server liveness")
+    sub.add_parser("status", help="Show current playback state")
+    sub.add_parser("watch", help="Stream live state updates over SSE")
+
+    p_cover = sub.add_parser("cover", help="Download cover art bytes to a file (or stdout)")
+    p_cover.add_argument("-o", "--output", help="Output file path (writes raw bytes to stdout if omitted)")
+    p_cover.add_argument("--track-id", help="Optional track ID (defaults to current track)")
+
+    p_lyrics = sub.add_parser("lyrics", help="Fetch structured lyrics JSON")
+    p_lyrics.add_argument("--track-id", help="Optional track ID (defaults to current track)")
+
+    sub.add_parser("play", help="Resume playback")
+    sub.add_parser("pause", help="Pause playback")
+    sub.add_parser("play-pause", help="Toggle play/pause")
+    sub.add_parser("stop", help="Pause and seek to 0:00")
+    sub.add_parser("next", help="Next track")
+    sub.add_parser("prev", help="Previous track")
+
+    p_seek = sub.add_parser("seek", help="Seek to absolute position in milliseconds")
+    p_seek.add_argument("ms", type=int)
+
+    p_seek_by = sub.add_parser("seek-by", help="Seek relative offset in milliseconds (+/-)")
+    p_seek_by.add_argument("delta_ms", type=int)
+
+    p_vol = sub.add_parser("volume", help="Set volume (0.0–1.0, or 0–100 with %%)")
+    p_vol.add_argument("level")
+
+    p_shuf = sub.add_parser("shuffle", help="Toggle or set shuffle (on/off)")
+    p_shuf.add_argument("mode", nargs="?", choices=["on", "off"])
+
+    p_rep = sub.add_parser("repeat", help="Cycle or set repeat mode (off/all/one)")
+    p_rep.add_argument("mode", nargs="?", choices=["off", "all", "one"])
+
+    p_speed = sub.add_parser("speed", help="Set playback speed (0.5–2.0)")
+    p_speed.add_argument("rate", type=float)
+
+    sub.add_parser("star", help="Toggle favorite on current track")
+    sub.add_parser("raise", help="Raise the Kikite window")
+    sub.add_parser("toggle-window", help="Toggle Kikite window visibility")
+    return p
+
+
+def parse_volume(raw: str) -> float:
+    s = raw.strip()
+    if s.endswith("%"):
+        return max(0.0, min(1.0, float(s[:-1]) / 100.0))
+    v = float(s)
+    if v > 1.0:
+        return max(0.0, min(1.0, v / 100.0))
+    return max(0.0, min(1.0, v))
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    base_url = resolve_base_url(args.url)
+
+    try:
+        if args.cmd == "health":
+            print(json.dumps(http_get_json(base_url, "/health")))
+            return 0
+        if args.cmd == "status":
+            state = http_get_json(base_url, "/state")
+            if args.json:
+                print(json.dumps(state))
+            else:
+                print_human_status(state)
+            return 0
+        if args.cmd == "watch":
+            for state in iter_sse_states(base_url):
+                if args.json:
+                    print(json.dumps(state), flush=True)
+                else:
+                    print_human_status(state)
+                    sys.stdout.flush()
+            return 0
+        if args.cmd == "cover":
+            qs = f"?trackId={urllib.parse.quote(args.track_id)}" if args.track_id else ""
+            data, _ = http_get_bytes(base_url, f"/cover{qs}")
+            if args.output:
+                Path(args.output).write_bytes(data)
+            else:
+                sys.stdout.buffer.write(data)
+            return 0
+        if args.cmd == "lyrics":
+            qs = f"?trackId={urllib.parse.quote(args.track_id)}" if args.track_id else ""
+            print(json.dumps(http_get_json(base_url, f"/lyrics{qs}"), ensure_ascii=False))
+            return 0
+
+        control_map: dict[str, tuple[str, Any]] = {
+            "play": ("play", None),
+            "pause": ("pause", None),
+            "play-pause": ("togglePlayPause", None),
+            "stop": ("stop", None),
+            "next": ("next", None),
+            "prev": ("previous", None),
+            "star": ("toggleStar", None),
+            "raise": ("raiseWindow", None),
+            "toggle-window": ("toggleWindow", None),
+        }
+        if args.cmd in control_map:
+            action, value = control_map[args.cmd]
+        elif args.cmd == "seek":
+            action, value = "seek", args.ms
+        elif args.cmd == "seek-by":
+            action, value = "seekRelative", args.delta_ms
+        elif args.cmd == "volume":
+            action, value = "volume", parse_volume(args.level)
+        elif args.cmd == "shuffle":
+            action = "shuffle"
+            value = None if args.mode is None else (args.mode == "on")
+        elif args.cmd == "repeat":
+            action, value = "repeat", args.mode
+        elif args.cmd == "speed":
+            action, value = "speed", args.rate
+        else:
+            return 2
+
+        res = http_post_control(base_url, action, value)
+        if args.json:
+            print(json.dumps(res))
+        return 0
+    except KeyboardInterrupt:
+        return 0
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="replace").strip()
+        print(f"kikite-ctl: HTTP {e.code}: {err_body}", file=sys.stderr)
+        return 1
+    except urllib.error.URLError as e:
+        print(f"kikite-ctl: cannot reach Kikite at {base_url} ({e.reason})", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

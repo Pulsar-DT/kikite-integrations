@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:denial_sdk/composition.dart';
 import 'package:denial_sdk/system.dart';
@@ -307,6 +308,127 @@ final class KikiteLyricsOverlay implements ShellSurface {
   @override
   Widget build(BuildContext context, {required ShellSurfaceContext surface}) =>
       const _LyricsOverlayBody();
+}
+
+/// Cover-art visualizer surface fed by Kikite's `/cover` endpoint.
+@Provides(ShellSurface)
+final class KikiteCoverVisualizer implements ShellSurface {
+  const KikiteCoverVisualizer();
+
+  @override
+  String get id => 'denial_kikite.cover_visualizer';
+
+  @override
+  ShellSurfaceLayer get layer => ShellSurfaceLayer.desktop;
+
+  @override
+  ShellSurfacePlacement? place(ShellSurfaceEnvironment environment) {
+    if (!environment.isMainOutput) return null;
+    return ShellSurfacePlacement(
+      bounds: Rect.fromLTWH(
+        environment.workArea.left + environment.workArea.width - 260,
+        environment.workArea.top + environment.workArea.height - 284,
+        236,
+        260,
+      ),
+      visible: !environment.locked && !environment.wallpaperSelectorVisible,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, {required ShellSurfaceContext surface}) =>
+      const _CoverVisualizerBody();
+}
+
+class _CoverVisualizerBody extends StatefulWidget {
+  const _CoverVisualizerBody();
+
+  @override
+  State<_CoverVisualizerBody> createState() => _CoverVisualizerBodyState();
+}
+
+class _CoverVisualizerBodyState extends State<_CoverVisualizerBody> {
+  HttpClient? _client;
+  StreamSubscription<String>? _events;
+  Uint8List? _coverBytes;
+  String? _trackId;
+
+  @override
+  void initState() {
+    super.initState();
+    _connect();
+  }
+
+  Future<void> _connect() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
+    _client = client;
+    try {
+      final request = await client.getUrl(
+        Uri.parse('${_kikiteIpcBaseUrl()}/events'),
+      );
+      final response = await request.close();
+      if (response.statusCode != HttpStatus.ok || !mounted) {
+        client.close(force: true);
+        return;
+      }
+      _events = response
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen(_onSseLine, onError: (Object _) {});
+    } on Object {
+      client.close(force: true);
+    }
+  }
+
+  void _onSseLine(String line) {
+    if (!line.startsWith('data: ')) return;
+    final decoded = jsonDecode(line.substring(6));
+    if (decoded is! Map<String, dynamic>) return;
+    final trackId = (decoded['track'] as Map?)?['id'] as String?;
+    if (trackId == null || trackId == _trackId) return;
+    _trackId = trackId;
+    unawaited(_loadCover(trackId));
+  }
+
+  Future<void> _loadCover(String trackId) async {
+    final client = _client;
+    if (client == null) return;
+    try {
+      final request = await client.getUrl(
+        Uri.parse('${_kikiteIpcBaseUrl()}/cover?trackId=${Uri.encodeComponent(trackId)}'),
+      );
+      final response = await request.close();
+      if (response.statusCode != HttpStatus.ok || !mounted) return;
+      final bytes = <int>[];
+      await for (final chunk in response) {
+        bytes.addAll(chunk);
+      }
+      if (!mounted || bytes.isEmpty) return;
+      setState(() => _coverBytes = Uint8List.fromList(bytes));
+    } on Object {
+      // Cover unavailable; keep previous or empty.
+    }
+  }
+
+  @override
+  void dispose() {
+    _events?.cancel();
+    _client?.close(force: true);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = _coverBytes;
+    if (bytes == null) return const SizedBox.shrink();
+    return Image.memory(
+      bytes,
+      fit: BoxFit.cover,
+      width: 236,
+      height: 236,
+      gaplessPlayback: true,
+    );
+  }
 }
 
 class _LyricsOverlayBody extends StatefulWidget {

@@ -16,7 +16,7 @@ denial_plugin:
   name: Kikite
   provides:
     - contract: package:denial_flutter_sdk/surfaces.dart#ShellSurface
-      count: 2
+      count: 3
     - contract: package:denial_flutter_sdk/dashboard.dart#ShellDashboardCard
       count: 1
     - contract: package:denial_flutter_sdk/lock_screen.dart#ShellLockWidget

@@ -10,6 +10,7 @@ import 'package:denial_sdk/composition.dart';
 import 'package:denial_sdk/system.dart';
 import 'package:denial_flutter_sdk/actions.dart';
 import 'package:denial_flutter_sdk/dashboard.dart';
+import 'package:denial_flutter_sdk/launcher.dart';
 import 'package:denial_flutter_sdk/lock_screen.dart';
 import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/status_bar.dart';
@@ -705,5 +706,57 @@ Future<void> _sendControl(String action) async {
     client.close(force: true);
   } on Object {
     // Kikite not running; MPRIS state will refresh on next poll.
+  }
+}
+
+@Provides(ShellLauncherSource)
+final class KikiteLauncherSource implements ShellLauncherSource {
+  const KikiteLauncherSource();
+
+  @override
+  String get id => 'denial_kikite.launcher_source';
+
+  @override
+  Future<List<LauncherResult>> search(String query) async {
+    try {
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
+      final request = await client.getUrl(
+        Uri.parse('${_kikiteIpcBaseUrl()}/search?q=${Uri.encodeComponent(query)}'),
+      );
+      final response = await request.close();
+      if (response.statusCode != HttpStatus.ok) return const [];
+      final decoded = jsonDecode(await response.transform(utf8.decoder).join());
+      client.close(force: true);
+      if (decoded is! List) return const [];
+      return [
+        for (final item in decoded.whereType<Map>())
+          LauncherResult(
+            id: 'kikite:${item['id']}',
+            name: '${item['title']} — ${item['artist']}',
+            buildIcon: (_) => const Icon(Icons.music_note),
+            onActivate: () => unawaited(
+              _sendControlWithTrack('playTrack', item['id'] as String),
+            ),
+          ),
+      ];
+    } on Object {
+      return const [];
+    }
+  }
+}
+
+Future<void> _sendControlWithTrack(String action, String trackId) async {
+  try {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
+    final request = await client.postUrl(
+      Uri.parse('${_kikiteIpcBaseUrl()}/control'),
+    );
+    request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+    request.write(jsonEncode({'action': action, 'trackId': trackId}));
+    final response = await request.close();
+    await response.drain<void>();
+    client.close(force: true);
+  } on Object {
+    // Kikite not running.
   }
 }

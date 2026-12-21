@@ -29,3 +29,5 @@ denial_plugin:
       count: 1
     - contract: package:denial_flutter_sdk/actions.dart#ShellAction
       count: 3
+    - contract: package:denial_flutter_sdk/launcher.dart#ShellLauncherSource
+      count: 1

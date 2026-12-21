@@ -67,6 +67,7 @@ See [`pkg/ipc/README.md`](./pkg/ipc/README.md) for the full SDK guide (`WatchLoo
 | **AutoHotkey v2** | — | — | [✓](./windows/autohotkey/) | Zero-dependency global media, volume, seek, shuffle/repeat, and star hotkeys |
 | **`kikite-obs`** | [✓](./cmd/kikite-obs/) · [obs/](./obs/) | [✓](./cmd/kikite-obs/) · [obs/](./obs/) | [✓](./cmd/kikite-obs/) · [obs/](./obs/) | Atomic Now-Playing text & cover art exporter for OBS Studio |
 | **`denial_kikite`** | [✓](./denial/) | — | — | Denial compositor plugin: now-playing surfaces, status mark, window rules, SSE lyrics overlay |
+| **Plasma widget** | [✓](./plasma/kikite/) | — | — | KDE Plasma 6 plasmoid: now-playing card with playback controls, polls `/state` |
 
 ---
 

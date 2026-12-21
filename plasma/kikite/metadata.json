@@ -1,0 +1,13 @@
+{
+    "KPlugin": {
+        "Name": "Kikite",
+        "Description": "Kikite now-playing widget with playback controls",
+        "Icon": "audio-x-generic",
+        "Category": "Multimedia",
+        "Authors": "",
+        "Id": "org.kikite.plasmoid",
+        "Version": "1.0",
+        "Website": "https://github.com/Pulsar-DT/kikite-integrations"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -3,21 +3,49 @@ name: Release
 on:
   push:
     tags:
-      - "v*"
+      - "kikite-ctl/v*"
+      - "kikite-obs/v*"
+      - "kikite-waybar/v*"
+      - "kikite-polybar/v*"
+      - "kikite-sketchybar/v*"
+      - "plasma/v*"
+      - "windows-scripts/v*"
   workflow_dispatch:
     inputs:
+      integration:
+        description: "Integration to release (or 'all' to release every integration)"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - kikite-ctl
+          - kikite-obs
+          - kikite-waybar
+          - kikite-polybar
+          - kikite-sketchybar
+          - plasma
+          - windows-scripts
       version:
-        description: "Release version tag (e.g. v1.0.0). Defaults to the git ref name on tag runs."
-        required: false
+        description: "Semver tag (e.g. v0.0.1)"
+        required: true
+        default: "v0.0.1"
         type: string
 
 permissions:
   contents: write
 
+# Serialize updates to the rolling `latest` release when multiple tags are pushed together.
+concurrency:
+  group: release-latest
+  cancel-in-progress: false
+
 jobs:
   release:
-    name: Build & Publish Release
+    name: Build & Publish Integration Release
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,171 +54,169 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
 
-      - name: Determine release version
-        id: version
+      - name: Resolve targets and version
+        id: plan
         shell: bash
         env:
-          INPUT_VERSION: ${{ inputs.version }}
-          REF_TYPE: ${{ github.ref_type }}
+          EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
+          INPUT_INTEGRATION: ${{ inputs.integration }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          if [ -n "${INPUT_VERSION}" ]; then
-            VERSION="${INPUT_VERSION}"
-          elif [ "${REF_TYPE}" = "tag" ]; then
-            VERSION="${REF_NAME}"
-          else
-            VERSION="v0.0.0-${GITHUB_SHA::7}"
-          fi
-          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "Release version: ${VERSION}"
+          ALL_INTEGRATIONS="kikite-ctl kikite-obs kikite-waybar kikite-polybar kikite-sketchybar plasma windows-scripts"
 
-      - name: Vet & Test
+          if [ "${EVENT_NAME}" = "push" ]; then
+            INTEGRATION="${REF_NAME%%/*}"
+            VERSION="${REF_NAME#*/}"
+            TARGETS="${INTEGRATION}"
+          else
+            VERSION="${INPUT_VERSION}"
+            if [ "${INPUT_INTEGRATION}" = "all" ]; then
+              TARGETS="${ALL_INTEGRATIONS}"
+            else
+              TARGETS="${INPUT_INTEGRATION}"
+            fi
+          fi
+
+          if ! [[ "${VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "Invalid semver version: ${VERSION} (expected e.g. v0.0.1)" >&2
+            exit 1
+          fi
+
+          NEEDS_GO="false"
+          for item in ${TARGETS}; do
+            case "${item}" in
+              kikite-ctl|kikite-obs|kikite-waybar|kikite-polybar|kikite-sketchybar)
+                NEEDS_GO="true"
+                ;;
+            esac
+          done
+
+          echo "TARGETS=${TARGETS}" >> "$GITHUB_ENV"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "needs_go=${NEEDS_GO}" >> "$GITHUB_OUTPUT"
+          echo "Targets: ${TARGETS}"
+          echo "Version: ${VERSION}"
+
+      - name: Vet & Test Go packages
+        if: steps.plan.outputs.needs_go == 'true'
         run: |
           go vet ./...
           go test -race ./...
 
-      - name: Build Linux archives
+      - name: Package integrations
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dist stage
-          for arch in amd64 arm64; do
-            name="kikite-integrations-${VERSION}-linux-${arch}"
-            dest="stage/${name}"
-            rm -rf "${dest}"
-            mkdir -p "${dest}"
-
-            for bin in kikite-ctl kikite-obs kikite-waybar kikite-polybar; do
-              CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" go build \
-                -trimpath \
-                -ldflags="-s -w -X main.version=${VERSION}" \
-                -o "${dest}/${bin}" \
-                "./cmd/${bin}"
-            done
-
-            if [ -d linux ]; then
-              cp -R linux "${dest}/linux"
-              find "${dest}/linux" -type d -name '__pycache__' -exec rm -rf {} +
-              find "${dest}/linux" -type f -name '*.py[cod]' -delete
-            fi
-            if [ -f cli/README.md ]; then
-              mkdir -p "${dest}/cli"
-              cp cli/README.md "${dest}/cli/README.md"
-            fi
-            if [ -f obs/README.md ]; then
-              mkdir -p "${dest}/obs"
-              cp obs/README.md "${dest}/obs/README.md"
-            fi
-            if [ -f README.md ]; then
-              cp README.md "${dest}/"
-            fi
-            if [ -f LICENSE ]; then
-              cp LICENSE "${dest}/"
-            fi
-
-            tar -czf "dist/${name}.tar.gz" -C stage "${name}"
+          chmod +x .github/scripts/package.sh
+          for item in ${TARGETS}; do
+            echo "::group::Packaging ${item} ${VERSION}"
+            .github/scripts/package.sh "${item}" "${VERSION}" "dist/${item}"
+            echo "::endgroup::"
           done
 
-      - name: Build macOS archives
+      - name: Publish per-integration GitHub Releases
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dist stage
-          for arch in amd64 arm64; do
-            name="kikite-integrations-${VERSION}-darwin-${arch}"
-            dest="stage/${name}"
-            rm -rf "${dest}"
-            mkdir -p "${dest}"
+          for item in ${TARGETS}; do
+            tag="${item}/${VERSION}"
+            title="${item} ${VERSION}"
+            echo "::group::Publishing ${tag}"
 
-            for bin in kikite-ctl kikite-obs kikite-sketchybar; do
-              CGO_ENABLED=0 GOOS=darwin GOARCH="${arch}" go build \
-                -trimpath \
-                -ldflags="-s -w -X main.version=${VERSION}" \
-                -o "${dest}/${bin}" \
-                "./cmd/${bin}"
-            done
-
-            if [ -d macos ]; then
-              cp -R macos "${dest}/macos"
-              find "${dest}/macos" -type d -name '__pycache__' -exec rm -rf {} +
-              find "${dest}/macos" -type f -name '*.py[cod]' -delete
-            fi
-            if [ -f cli/README.md ]; then
-              mkdir -p "${dest}/cli"
-              cp cli/README.md "${dest}/cli/README.md"
-            fi
-            if [ -f obs/README.md ]; then
-              mkdir -p "${dest}/obs"
-              cp obs/README.md "${dest}/obs/README.md"
-            fi
-            if [ -f README.md ]; then
-              cp README.md "${dest}/"
-            fi
-            if [ -f LICENSE ]; then
-              cp LICENSE "${dest}/"
+            if gh release view "${tag}" >/dev/null 2>&1; then
+              gh release upload "${tag}" "dist/${item}/"* --clobber
+              gh release edit "${tag}" --title "${title}" --latest=false
+            else
+              gh release create "${tag}" "dist/${item}/"* \
+                --target "${GITHUB_SHA}" \
+                --title "${title}" \
+                --latest=false \
+                --generate-notes
             fi
 
-            tar -czf "dist/${name}.tar.gz" -C stage "${name}"
+            echo "::endgroup::"
           done
 
-      - name: Build Windows archives
+      - name: Update pinned rolling 'latest' release
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dist stage
-          for arch in amd64 arm64; do
-            name="kikite-integrations-${VERSION}-windows-${arch}"
-            dest="stage/${name}"
-            rm -rf "${dest}"
-            mkdir -p "${dest}"
 
-            for bin in kikite-ctl kikite-obs; do
-              CGO_ENABLED=0 GOOS=windows GOARCH="${arch}" go build \
-                -trimpath \
-                -ldflags="-s -w -X main.version=${VERSION}" \
-                -o "${dest}/${bin}.exe" \
-                "./cmd/${bin}"
+          # Ensure the rolling `latest` release exists and its tag points to the triggering commit.
+          if gh release view latest >/dev/null 2>&1; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/latest" \
+              -f sha="${GITHUB_SHA}" \
+              -F force=true >/dev/null
+          else
+            gh release create latest \
+              --target "${GITHUB_SHA}" \
+              --title "Latest Integrations" \
+              --notes "Populating latest integration assets..." \
+              --latest
+          fi
+
+          # Determine asset filename prefix for each updated integration, prune old versions, upload new ones.
+          existing_assets="$(gh release view latest --json assets --jq '.assets[].name' || true)"
+
+          asset_prefix_for() {
+            case "$1" in
+              plasma) echo "kikite-plasma-" ;;
+              windows-scripts) echo "kikite-windows-scripts-" ;;
+              *) echo "$1-" ;;
+            esac
+          }
+
+          for item in ${TARGETS}; do
+            prefix="$(asset_prefix_for "${item}")"
+            echo "::group::Syncing ${item} (prefix ${prefix}) into latest"
+
+            if [ -n "${existing_assets}" ]; then
+              while IFS= read -r asset; do
+                [ -z "${asset}" ] && continue
+                if [[ "${asset}" == "${prefix}"* ]]; then
+                  echo "Removing superseded asset from latest: ${asset}"
+                  gh release delete-asset latest "${asset}" --yes
+                fi
+              done <<< "${existing_assets}"
+            fi
+
+            upload_files=()
+            for f in "dist/${item}/"*; do
+              [ "$(basename "${f}")" = "SHA256SUMS.txt" ] && continue
+              upload_files+=("${f}")
             done
-
-            if [ -d windows ]; then
-              cp -R windows "${dest}/windows"
+            if [ "${#upload_files[@]}" -gt 0 ]; then
+              gh release upload latest "${upload_files[@]}" --clobber
             fi
-            if [ -f cli/README.md ]; then
-              mkdir -p "${dest}/cli"
-              cp cli/README.md "${dest}/cli/README.md"
-            fi
-            if [ -f obs/README.md ]; then
-              mkdir -p "${dest}/obs"
-              cp obs/README.md "${dest}/obs/README.md"
-            fi
-            if [ -f README.md ]; then
-              cp README.md "${dest}/"
-            fi
-            if [ -f LICENSE ]; then
-              cp LICENSE "${dest}/"
-            fi
-
-            (cd stage && zip -rq "${GITHUB_WORKSPACE}/dist/${name}.zip" "${name}")
+            echo "::endgroup::"
           done
 
-      - name: Generate SHA256SUMS.txt
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd dist
-          LC_ALL=C sha256sum *.tar.gz *.zip > SHA256SUMS.txt
-          cat SHA256SUMS.txt
+          # Rebuild combined SHA256SUMS.txt across every asset currently on `latest`.
+          echo "::group::Recomputing latest SHA256SUMS.txt"
+          SUMS_DIR="$(mktemp -d)"
+          trap 'rm -rf "${SUMS_DIR}"' EXIT
+          gh release download latest --dir "${SUMS_DIR}" --pattern '*'
+          rm -f "${SUMS_DIR}/SHA256SUMS.txt"
+          (
+            cd "${SUMS_DIR}"
+            LC_ALL=C sha256sum * > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+          gh release upload latest "${SUMS_DIR}/SHA256SUMS.txt" --clobber
+          echo "::endgroup::"
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ env.VERSION }}
-          name: "kikite-integrations ${{ env.VERSION }}"
-          generate_release_notes: true
-          files: |
-            dist/*.tar.gz
-            dist/*.zip
-            dist/SHA256SUMS.txt
+          # Render version table from all published per-integration releases and pin `latest`.
+          echo "::group::Updating latest release notes"
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases" \
+            | python3 -c 'import json,sys; data=json.load(sys.stdin); flat=[r for page in data for r in (page if isinstance(page,list) else [page])]; json.dump(flat,sys.stdout)' \
+            | python3 .github/scripts/render_latest_notes.py > "${SUMS_DIR}/latest-notes.md"
+          cat "${SUMS_DIR}/latest-notes.md"
+          gh release edit latest \
+            --title "Latest Integrations" \
+            --notes-file "${SUMS_DIR}/latest-notes.md" \
+            --latest
+          echo "::endgroup::"

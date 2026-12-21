@@ -75,7 +75,8 @@ See [`pkg/ipc/README.md`](./pkg/ipc/README.md) for the full SDK guide (`WatchLoo
 
 ### From Prebuilt Releases
 
-Download the archive for your OS/architecture from [GitHub Releases](https://github.com/Pulsar-DT/kikite-integrations/releases).
+- **All newest builds in one place:** Grab any integration from the pinned rolling [**Latest Integrations**](https://github.com/Pulsar-DT/kikite-integrations/releases/latest) release, which automatically collects the latest archive for every integration alongside a combined `SHA256SUMS.txt` and version table.
+- **Individual versioned releases:** Each integration is also versioned and released independently via tags like `kikite-ctl/v0.0.1`, `kikite-obs/v0.0.1`, `kikite-waybar/v0.0.1`, `kikite-polybar/v0.0.1`, `kikite-sketchybar/v0.0.1`, `plasma/v0.0.1`, and `windows-scripts/v0.0.1` on [GitHub Releases](https://github.com/Pulsar-DT/kikite-integrations/releases).
 
 ### From Source (Go 1.23+)
 

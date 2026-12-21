@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"os"
 	"os/exec"
@@ -29,7 +31,6 @@ const (
 	defaultItem       = "kikite"
 	defaultMaxLen     = 44
 	defaultSketchyBar = "sketchybar"
-	coverFilename     = "cover.img"
 
 	coverFetchTimeout = 5 * time.Second
 	runCmdTimeout     = 5 * time.Second
@@ -67,7 +68,7 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	fs.StringVar(&cfg.item, "item", cfg.item, "SketchyBar item name")
 	fs.IntVar(&cfg.maxLen, "max-len", cfg.maxLen, "Max label length in Unicode runes")
 	fs.BoolVar(&cfg.cover, "cover", false, "Sync /cover artwork to background.image")
-	fs.StringVar(&cfg.coverDir, "cover-dir", cfg.coverDir, "Directory for cached cover.img")
+	fs.StringVar(&cfg.coverDir, "cover-dir", cfg.coverDir, "Directory for cached cover artwork (cover.jpg, cover.png, ...)")
 	fs.StringVar(&cfg.sketchybar, "sketchybar", cfg.sketchybar, "Path to sketchybar binary")
 	fs.StringVar(&cfg.url, "url", "", "Override Kikite IPC HTTP base URL")
 	fs.StringVar(&cfg.socket, "socket", "", "Override Kikite IPC Unix domain socket path")
@@ -98,8 +99,49 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	if cfg.cover && cfg.coverDir == "" {
 		return config{}, errors.New("--cover-dir must not be empty when --cover is enabled")
 	}
+	cfg.url = strings.TrimSpace(cfg.url)
+	cfg.socket = strings.TrimSpace(cfg.socket)
+	if cfg.url != "" && cfg.socket != "" {
+		return config{}, errors.New("--url and --socket cannot be used together")
+	}
 
 	return cfg, nil
+}
+
+func sanitizeSingleLine(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.ReplaceAll(s, "\r", " ")
+	return strings.TrimSpace(s)
+}
+
+func coverExtFor(contentType string, data []byte) string {
+	if ct := strings.TrimSpace(contentType); ct != "" {
+		if mediaType, _, err := mime.ParseMediaType(ct); err == nil {
+			switch strings.ToLower(mediaType) {
+			case "image/png":
+				return ".png"
+			case "image/jpeg", "image/jpg":
+				return ".jpg"
+			case "image/webp":
+				return ".webp"
+			case "image/gif":
+				return ".gif"
+			}
+		}
+	}
+	switch {
+	case len(data) >= 8 && bytes.Equal(data[:4], []byte{0x89, 'P', 'N', 'G'}):
+		return ".png"
+	case len(data) >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF:
+		return ".jpg"
+	case len(data) >= 12 && bytes.Equal(data[:4], []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP")):
+		return ".webp"
+	case len(data) >= 6 && (bytes.HasPrefix(data, []byte("GIF87a")) || bytes.HasPrefix(data, []byte("GIF89a"))):
+		return ".gif"
+	default:
+		return ".jpg"
+	}
 }
 
 // formatLabel formats the SketchyBar visibility, SF Symbols play/pause icon,
@@ -109,21 +151,12 @@ func formatLabel(state *ipc.State, maxLen int) (drawing bool, icon, label string
 		return false, "", ""
 	}
 
-	artist := strings.TrimSpace(state.Track.Artist)
-	if artist == "" && len(state.Track.Artists) > 0 {
-		parts := make([]string, 0, len(state.Track.Artists))
-		for _, a := range state.Track.Artists {
-			if trimmed := strings.TrimSpace(a); trimmed != "" {
-				parts = append(parts, trimmed)
-			}
-		}
-		artist = strings.Join(parts, ", ")
-	}
+	artist := sanitizeSingleLine(state.Track.DisplayArtist())
 	if artist == "" {
 		artist = "Unknown Artist"
 	}
 
-	title := strings.TrimSpace(state.Track.Title)
+	title := sanitizeSingleLine(state.Track.Title)
 	if title == "" {
 		title = "Unknown Track"
 	}
@@ -230,9 +263,10 @@ type updater struct {
 	runner func(ctx context.Context, bin string, args []string) error
 	stderr io.Writer
 
-	lastTrackID string
-	coverReady  bool
-	coverGen    uint64
+	lastTrackID   string
+	activeCovPath string
+	coverReady    bool
+	coverGen      uint64
 
 	hasLast    bool
 	lastArgs   []string
@@ -258,8 +292,14 @@ func newUpdater(cfg config, client *ipc.Client, runner func(ctx context.Context,
 	}
 }
 
-func (u *updater) coverPath() string {
-	return filepath.Join(u.coverDir, coverFilename)
+func (u *updater) removeActiveCover(label string) {
+	if u.activeCovPath == "" {
+		return
+	}
+	if err := removeIfExists(u.activeCovPath); err != nil {
+		fmt.Fprintf(u.stderr, "kikite-sketchybar: %s: %v\n", label, err)
+	}
+	u.activeCovPath = ""
 }
 
 func (u *updater) syncCover(ctx context.Context, state *ipc.State) {
@@ -267,13 +307,10 @@ func (u *updater) syncCover(ctx context.Context, state *ipc.State) {
 		return
 	}
 
-	coverPath := u.coverPath()
 	if state == nil || state.Track == nil {
 		u.lastTrackID = ""
 		u.coverReady = false
-		if err := removeIfExists(coverPath); err != nil {
-			fmt.Fprintf(u.stderr, "kikite-sketchybar: remove cover: %v\n", err)
-		}
+		u.removeActiveCover("remove cover")
 		return
 	}
 
@@ -281,9 +318,7 @@ func (u *updater) syncCover(ctx context.Context, state *ipc.State) {
 	if trackID == "" {
 		u.lastTrackID = ""
 		u.coverReady = false
-		if err := removeIfExists(coverPath); err != nil {
-			fmt.Fprintf(u.stderr, "kikite-sketchybar: remove cover: %v\n", err)
-		}
+		u.removeActiveCover("remove cover")
 		return
 	}
 
@@ -299,15 +334,13 @@ func (u *updater) syncCover(ctx context.Context, state *ipc.State) {
 	fetchCtx, cancel := context.WithTimeout(ctx, coverFetchTimeout)
 	defer cancel()
 
-	data, _, err := u.client.Cover(fetchCtx, trackID)
+	data, contentType, err := u.client.Cover(fetchCtx, trackID)
 	if err != nil {
 		if ctx.Err() != nil {
 			return
 		}
 		u.coverReady = false
-		if rmErr := removeIfExists(coverPath); rmErr != nil {
-			fmt.Fprintf(u.stderr, "kikite-sketchybar: remove stale cover: %v\n", rmErr)
-		}
+		u.removeActiveCover("remove stale cover")
 		if isNotFoundError(err) {
 			u.lastTrackID = trackID
 			return
@@ -320,20 +353,25 @@ func (u *updater) syncCover(ctx context.Context, state *ipc.State) {
 	if len(data) == 0 {
 		u.coverReady = false
 		u.lastTrackID = trackID
-		if rmErr := removeIfExists(coverPath); rmErr != nil {
-			fmt.Fprintf(u.stderr, "kikite-sketchybar: remove stale cover: %v\n", rmErr)
-		}
+		u.removeActiveCover("remove stale cover")
 		return
 	}
 
+	coverPath := filepath.Join(u.coverDir, "cover"+coverExtFor(contentType, data))
 	if err := writeFileAtomic(u.coverDir, coverPath, data); err != nil {
 		u.coverReady = false
 		u.lastTrackID = ""
+		u.removeActiveCover("remove stale cover")
 		_ = removeIfExists(coverPath)
 		fmt.Fprintf(u.stderr, "kikite-sketchybar: write cover: %v\n", err)
 		return
 	}
 
+	// Remove previous cover file if the image format/extension changed (e.g. .jpg -> .png).
+	if u.activeCovPath != "" && u.activeCovPath != coverPath {
+		_ = removeIfExists(u.activeCovPath)
+	}
+	u.activeCovPath = coverPath
 	u.lastTrackID = trackID
 	u.coverReady = true
 	u.coverGen++
@@ -352,9 +390,9 @@ func (u *updater) buildArgs(state *ipc.State) []string {
 		"label=" + label,
 	}
 	if u.cover {
-		if u.coverReady {
+		if u.coverReady && u.activeCovPath != "" {
 			args = append(args,
-				"background.image="+u.coverPath(),
+				"background.image="+u.activeCovPath,
 				"background.image.drawing=on",
 			)
 		} else {

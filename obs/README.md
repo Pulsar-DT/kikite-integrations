@@ -69,7 +69,7 @@ All files are written atomically (written to a `.tmp` file in `--out-dir`, then 
 | `artist.txt` | Track artist |
 | `album.txt` | Album name |
 | `status.txt` | Playback state: `playing`, `paused`, or `stopped` |
-| `cover.jpg` *(or `--cover-name`)* | Current track artwork (fetched from `/cover` only when the track ID changes; removed when stopped, disconnected, or paused with `--clear-when-paused`) |
+| `cover.jpg` *(or `--cover-name`)* | Current track artwork (fetched from `/cover` only when the track ID changes; removed when stopped, disconnected, or paused with `--clear-when-paused`; OBS Studio automatically detects JPEG/PNG/WebP/GIF magic bytes regardless of filename extension) |
 
 ## OBS Studio Setup
 

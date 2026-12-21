@@ -20,7 +20,7 @@ Requires Go 1.23+.
    - **Linux:** `$XDG_RUNTIME_DIR/kikite/ipc.json` (fallback `~/.cache/kikite/ipc.json`)
    - **macOS:** `~/Library/Application Support/kikite/ipc.json`
    - **Windows:** `%LOCALAPPDATA%\kikite\ipc.json`
-   - On Linux/macOS, prefers `socketPath` when it exists on disk and no explicit HTTP URL was requested; otherwise uses `url`.
+   - On Linux/macOS, prefers `socketPath` when it exists on disk and no explicit HTTP URL was requested; transparently falls back to `url` if a stale Unix socket cannot be dialed.
 4. Default loopback fallback: `http://127.0.0.1:47823`
 
 ## Usage

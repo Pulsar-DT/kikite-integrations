@@ -47,7 +47,7 @@ kikite-ctl endpoint
 kikite-ctl [global flags] <command> [args]
 ```
 
-Global flags (must precede the subcommand):
+Global flags (may be placed before or after the subcommand):
 
 - `--url <url>` — override the IPC HTTP base URL
 - `--socket <path>` — override the IPC Unix domain socket path
@@ -60,14 +60,14 @@ Global flags (must precede the subcommand):
 ```bash
 # Inspect health, status, and resolved endpoint
 kikite-ctl health
-kikite-ctl --json health
+kikite-ctl health --json
 kikite-ctl status
-kikite-ctl --json status
+kikite-ctl status --json
 kikite-ctl endpoint
 
 # Stream live updates over SSE (Ctrl+C to exit)
 kikite-ctl watch
-kikite-ctl --json watch
+kikite-ctl watch --json
 
 # Playback & window controls
 kikite-ctl play

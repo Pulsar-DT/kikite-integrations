@@ -259,14 +259,14 @@ func TestResolveEndpointPriority(t *testing.T) {
 			SocketPath:      sockPath,
 		})
 		ep := ResolveEndpoint("", "")
-		if ep.SocketPath != sockPath || ep.URL != "http://localhost" {
-			t.Fatalf("unix discovery endpoint = %+v, want socket %q", ep, sockPath)
+		if ep.SocketPath != sockPath || ep.URL != "http://localhost" || ep.FallbackURL != "http://127.0.0.1:49999" {
+			t.Fatalf("unix discovery endpoint = %+v, want socket %q with fallback http://127.0.0.1:49999", ep, sockPath)
 		}
 	}
 
-	// 4. Env vars override discovery.
+	// 4. Env vars override discovery (explicit socket does not carry fallback URL).
 	t.Setenv(EnvSocket, "/tmp/env.sock")
-	if ep := ResolveEndpoint("", ""); ep.SocketPath != "/tmp/env.sock" {
+	if ep := ResolveEndpoint("", ""); ep.SocketPath != "/tmp/env.sock" || ep.FallbackURL != "" {
 		t.Fatalf("env socket endpoint = %+v", ep)
 	}
 	t.Setenv(EnvURL, "http://127.0.0.1:48000/")
@@ -289,17 +289,21 @@ func TestClientHTTPLoopback(t *testing.T) {
 	start1 := int64(5400)
 	sampleLyrics := []StructuredLyrics{
 		{
-			Lang:         "en",
-			Synced:       true,
-			Offset:       -100,
-			Source:       "lrclib",
-			Timing:       "line",
-			Instrumental: false,
+			DisplayArtist: "Synthwave",
+			DisplayTitle:  "Night Drive",
+			Lang:          "en",
+			Synced:        true,
+			Offset:        -100,
+			Kind:          "lyrics",
+			Agents:        []LyricAgent{{ID: "v1", Name: "Lead", Role: "main"}},
+			Source:        "lrclib",
+			Timing:        "line",
+			Instrumental:  false,
 			Line: []LyricLine{
-				{Start: &start0, Value: "First line"},
+				{Start: &start0, Type: "lyric", Value: "First line"},
 				{Start: &start1, Value: "Second line"},
 			},
-			CueLine: json.RawMessage(`[{"start":1200,"value":"First line"}]`),
+			CueLine: json.RawMessage(`[{"index":0,"start":1200,"value":"First line"}]`),
 		},
 	}
 
@@ -338,6 +342,18 @@ func TestClientHTTPLoopback(t *testing.T) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(sampleLyrics)
+	})
+	mux.HandleFunc("/search", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		q := strings.TrimSpace(r.URL.Query().Get("q"))
+		if q == "" {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"search unavailable"}`))
+			return
+		}
+		_ = json.NewEncoder(w).Encode([]SearchResult{
+			{ID: "tr-101", Title: "Night Drive", Artist: "Synthwave", Album: "Neon", CoverArt: "al-42"},
+		})
 	})
 	mux.HandleFunc("/control", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -422,11 +438,23 @@ func TestClientHTTPLoopback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Lyrics: %v", err)
 	}
-	if len(lyrics) != 1 || !lyrics[0].Synced || len(lyrics[0].Line) != 2 || lyrics[0].Line[0].Start == nil || *lyrics[0].Line[0].Start != 1200 {
+	if len(lyrics) != 1 || !lyrics[0].Synced || lyrics[0].DisplayArtist != "Synthwave" || lyrics[0].Kind != "lyrics" || len(lyrics[0].Agents) != 1 || len(lyrics[0].Line) != 2 || lyrics[0].Line[0].Type != "lyric" || lyrics[0].Line[0].Start == nil || *lyrics[0].Line[0].Start != 1200 {
 		t.Fatalf("unexpected Lyrics: %+v", lyrics)
 	}
 	if _, err := client.Lyrics(ctx, "none"); !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
 		t.Fatalf("Lyrics none err = %v, want 404", err)
+	}
+
+	// Search
+	results, err := client.Search(ctx, "night")
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	if len(results) != 1 || results[0].ID != "tr-101" || results[0].Title != "Night Drive" {
+		t.Fatalf("unexpected Search results: %+v", results)
+	}
+	if _, err := client.Search(ctx, ""); !errors.As(err, &apiErr) || apiErr.StatusCode != http.StatusNotFound {
+		t.Fatalf("Search empty err = %v, want 404", err)
 	}
 
 	// Typed Controls (including falsy/zero values like Seek(0), SetVolume(0), SetShuffle(false))
@@ -446,6 +474,7 @@ func TestClientHTTPLoopback(t *testing.T) {
 		func() error { return client.SetRepeat(ctx, RepeatOne) },
 		func() error { return client.SetSpeed(ctx, 1.25) },
 		func() error { return client.ToggleStar(ctx) },
+		func() error { return client.PlayTrack(ctx, "tr-101") },
 		func() error { return client.RaiseWindow(ctx) },
 		func() error { return client.ToggleWindow(ctx) },
 	}
@@ -485,6 +514,9 @@ func TestClientHTTPLoopback(t *testing.T) {
 	}
 	if v, hasVal := controls[12]["value"]; !hasVal || v != "one" {
 		t.Errorf("setRepeat(RepeatOne) must send \"one\", got %+v", controls[12])
+	}
+	if tid, hasTID := controls[15]["trackId"]; !hasTID || tid != "tr-101" {
+		t.Errorf("playTrack must send trackId \"tr-101\", got %+v", controls[15])
 	}
 }
 
@@ -539,6 +571,157 @@ func TestClientUnixSocket(t *testing.T) {
 	if err := client.TogglePlayPause(ctx); err != nil {
 		t.Fatalf("unix Control error: %v", err)
 	}
+}
+
+func TestClientStaleUnixSocketFallback(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix domain sockets are not used on windows")
+	}
+
+	tmp := t.TempDir()
+	discPath := setDiscoveryEnv(t, tmp)
+	t.Setenv(EnvURL, "")
+	t.Setenv(EnvSocket, "")
+
+	// Create a stale Unix domain socket file (bound then closed, leaving socket inode on disk).
+	sockDir, err := os.MkdirTemp("", "kikite-stale-")
+	if err != nil {
+		t.Fatalf("MkdirTemp: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(sockDir) })
+	staleSock := filepath.Join(sockDir, "ipc.sock")
+
+	// Creating a regular file or closed socket triggers ECONNREFUSED/ENOTSOCK on dial.
+	if err := os.WriteFile(staleSock, nil, 0o600); err != nil {
+		t.Fatalf("create stale socket file: %v", err)
+	}
+
+	t.Run("falls back to loopback HTTP for GET, POST, and SSE", func(t *testing.T) {
+		var mu sync.Mutex
+		var lastAction string
+		var lastVol float64
+
+		st := sampleState()
+		rawState, _ := json.Marshal(st)
+
+		mux := http.NewServeMux()
+		mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(Health{OK: true, ProtocolVersion: 1, AppVersion: "0.0.84"})
+		})
+		mux.HandleFunc("/state", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(st)
+		})
+		mux.HandleFunc("/control", func(w http.ResponseWriter, r *http.Request) {
+			var payload map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+				http.Error(w, `{"error":"invalid JSON"}`, http.StatusBadRequest)
+				return
+			}
+			mu.Lock()
+			if a, ok := payload["action"].(string); ok {
+				lastAction = a
+			}
+			if v, ok := payload["value"].(float64); ok {
+				lastVol = v
+			}
+			mu.Unlock()
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"ok":true}`))
+		})
+		mux.HandleFunc("/events", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
+			_, _ = fmt.Fprintf(w, "event: state\ndata: %s\n\n", rawState)
+		})
+
+		srv := httptest.NewServer(mux)
+		defer srv.Close()
+
+		writeDiscoveryJSON(t, discPath, Discovery{
+			ProtocolVersion: 1,
+			URL:             srv.URL,
+			SocketPath:      staleSock,
+		})
+
+		client := NewClient()
+		ctx := context.Background()
+
+		ep := client.Endpoint()
+		if ep.SocketPath != staleSock || ep.FallbackURL != srv.URL {
+			t.Fatalf("unexpected endpoint: %+v", ep)
+		}
+
+		h, err := client.Health(ctx)
+		if err != nil || !h.OK {
+			t.Fatalf("Health fallback failed: h=%+v err=%v", h, err)
+		}
+
+		gotState, err := client.State(ctx)
+		if err != nil || gotState.Track == nil || gotState.Track.ID != "tr-101" {
+			t.Fatalf("State fallback failed: st=%+v err=%v", gotState, err)
+		}
+
+		// POST /control must preserve its JSON body across fallback retry.
+		if err := client.SetVolume(ctx, 0.42); err != nil {
+			t.Fatalf("Control fallback failed: %v", err)
+		}
+		mu.Lock()
+		gotAction, gotVol := lastAction, lastVol
+		mu.Unlock()
+		if gotAction != "volume" || gotVol != 0.42 {
+			t.Fatalf("Control fallback body lost: action=%q vol=%v", gotAction, gotVol)
+		}
+
+		// SSE Watch must also fall back cleanly.
+		var watched []State
+		err = client.Watch(ctx, func(s State) { watched = append(watched, s) })
+		if !errors.Is(err, io.EOF) || len(watched) != 1 || watched[0].Track == nil || watched[0].Track.ID != "tr-101" {
+			t.Fatalf("Watch fallback failed: watched=%+v err=%v", watched, err)
+		}
+	})
+
+	t.Run("fails cleanly when neither socket nor loopback URL is reachable", func(t *testing.T) {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatalf("listen: %v", err)
+		}
+		deadAddr := ln.Addr().String()
+		_ = ln.Close()
+
+		writeDiscoveryJSON(t, discPath, Discovery{
+			ProtocolVersion: 1,
+			URL:             "http://" + deadAddr,
+			SocketPath:      staleSock,
+		})
+
+		client := NewClient()
+		_, err = client.Health(context.Background())
+		if err == nil {
+			t.Fatal("expected error when both stale socket and fallback URL are unreachable")
+		}
+		if !strings.Contains(err.Error(), staleSock) || !strings.Contains(err.Error(), deadAddr) {
+			t.Fatalf("expected error to mention both socket and fallback URL, got: %v", err)
+		}
+	})
+
+	t.Run("explicit WithSocket does not silently fall back to HTTP", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			t.Error("explicit WithSocket should not fall back to HTTP")
+		}))
+		defer srv.Close()
+
+		writeDiscoveryJSON(t, discPath, Discovery{
+			ProtocolVersion: 1,
+			URL:             srv.URL,
+			SocketPath:      staleSock,
+		})
+
+		client := NewClient(WithSocket(staleSock))
+		if _, err := client.Health(context.Background()); err == nil {
+			t.Fatal("expected error for explicit stale WithSocket")
+		}
+	})
 }
 
 func TestWatchSSE(t *testing.T) {

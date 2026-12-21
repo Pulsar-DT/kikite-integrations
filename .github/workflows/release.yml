@@ -76,6 +76,10 @@ jobs:
               find "${dest}/linux" -type d -name '__pycache__' -exec rm -rf {} +
               find "${dest}/linux" -type f -name '*.py[cod]' -delete
             fi
+            if [ -f cli/README.md ]; then
+              mkdir -p "${dest}/cli"
+              cp cli/README.md "${dest}/cli/README.md"
+            fi
             if [ -f obs/README.md ]; then
               mkdir -p "${dest}/obs"
               cp obs/README.md "${dest}/obs/README.md"
@@ -114,6 +118,10 @@ jobs:
               find "${dest}/macos" -type d -name '__pycache__' -exec rm -rf {} +
               find "${dest}/macos" -type f -name '*.py[cod]' -delete
             fi
+            if [ -f cli/README.md ]; then
+              mkdir -p "${dest}/cli"
+              cp cli/README.md "${dest}/cli/README.md"
+            fi
             if [ -f obs/README.md ]; then
               mkdir -p "${dest}/obs"
               cp obs/README.md "${dest}/obs/README.md"
@@ -149,6 +157,10 @@ jobs:
 
             if [ -d windows ]; then
               cp -R windows "${dest}/windows"
+            fi
+            if [ -f cli/README.md ]; then
+              mkdir -p "${dest}/cli"
+              cp cli/README.md "${dest}/cli/README.md"
             fi
             if [ -f obs/README.md ]; then
               mkdir -p "${dest}/obs"

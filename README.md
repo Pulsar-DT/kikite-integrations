@@ -57,9 +57,9 @@ See [`pkg/ipc/README.md`](./pkg/ipc/README.md) for the full SDK guide (`WatchLoo
 | **`kikite-waybar`** | [✓](./cmd/kikite-waybar/) · [waybar/](./linux/waybar/) | — | — | Live SSE Waybar JSON module with Pango escaping and zero polling |
 | **`kikite-polybar`** | [✓](./cmd/kikite-polybar/) · [polybar/](./linux/polybar/) | — | — | Live SSE Polybar `tail = true` module |
 | **WM Binds** | [hyprland/](./linux/hyprland/) · [sway/](./linux/sway/) · [niri/](./linux/niri/) | — | — | Ready-to-source keybind configs calling `kikite-ctl` |
-| **Quickshell** | [✓](./linux/quickshell/) | — | — | QML shell integration via `kikite-waybar` or `kikite-ctl watch` subprocess |
+| **Quickshell** | [✓](./linux/quickshell/) | — | — | QML shell integration via `kikite-waybar` or `kikite-ctl watch --json` subprocess |
 | **AGS** | [✓](./linux/ags/) | — | — | TypeScript/GJS shell integration via `Subprocess` API |
-| **Eww** | [✓](./linux/eww/) | — | — | YAML widget system integration via `defpoll` or streaming |
+| **Eww** | [✓](./linux/eww/) | — | — | Yuck widget system integration via `deflisten` or `defpoll` |
 | **`kikite-sketchybar`** | — | [✓](./cmd/kikite-sketchybar/) · [sketchybar/](./macos/sketchybar/) | — | Live SSE SketchyBar helper with cover art caching and LaunchAgent plist |
 | **Raycast** | — | [✓](./macos/raycast/) | — | TypeScript extension using `ShellScript` API for playback control |
 | **SwiftBar** | — | [✓](./macos/swiftbar/) | — | Shell script menu bar plugin with `kikite-ctl` integration |
@@ -100,7 +100,7 @@ When Kikite Desktop (`v0.0.84+`) is running, it binds to `http://127.0.0.1:47823
 - **macOS:** `~/Library/Application Support/kikite/ipc.json`
 - **Windows:** `%LOCALAPPDATA%\kikite\ipc.json`
 
-All binaries and `pkg/ipc` automatically discover `ipc.json` (preferring the Unix socket on Linux/macOS when available), respect `KIKITE_IPC_URL` / `KIKITE_IPC_SOCKET`, and fall back to `http://127.0.0.1:47823`.
+All binaries and `pkg/ipc` automatically discover `ipc.json` (preferring the Unix socket on Linux/macOS when available, with transparent fallback to the loopback HTTP URL if a stale socket cannot be dialed), respect `KIKITE_IPC_URL` / `KIKITE_IPC_SOCKET`, and fall back to `http://127.0.0.1:47823`.
 
 ---
 

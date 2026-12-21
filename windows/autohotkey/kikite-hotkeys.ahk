@@ -23,16 +23,32 @@ GetKikiteIpcUrl() {
                 content := FileRead(discFile, "UTF-8")
                 if RegExMatch(content, '"url"\s*:\s*"([^"]+)"', &m)
                     return RTrim(m[1], "/")
+                if RegExMatch(content, '"port"\s*:\s*([0-9]+)', &pm) {
+                    host := "127.0.0.1"
+                    if RegExMatch(content, '"host"\s*:\s*"([^"]+)"', &hm)
+                        host := hm[1]
+                    return "http://" host ":" pm[1]
+                }
             }
         }
     }
     return "http://127.0.0.1:47823"
 }
 
+EscapeJsonString(str) {
+    s := StrReplace(str, "\", "\\")
+    s := StrReplace(s, '"', '\"')
+    s := StrReplace(s, "`r", "\r")
+    s := StrReplace(s, "`n", "\n")
+    s := StrReplace(s, "`t", "\t")
+    return s
+}
+
 GetKikiteStateJson() {
     url := GetKikiteIpcUrl() "/state"
     try {
         http := ComObject("WinHttp.WinHttpRequest.5.1")
+        http.SetProxy(1) ; HTTPREQUEST_PROXYSETTING_DIRECT (never proxy loopback)
         http.SetTimeouts(500, 500, 1000, 1000)
         http.Open("GET", url, false)
         http.Send()
@@ -46,15 +62,17 @@ GetKikiteStateJson() {
 
 SendKikiteControl(action, valueJson := "") {
     url := GetKikiteIpcUrl() "/control"
+    safeAction := EscapeJsonString(action)
     body := valueJson != ""
-        ? '{"action":"' action '","value":' valueJson '}'
-        : '{"action":"' action '"}'
+        ? '{"action":"' safeAction '","value":' valueJson '}'
+        : '{"action":"' safeAction '"}'
 
     try {
         http := ComObject("WinHttp.WinHttpRequest.5.1")
+        http.SetProxy(1) ; HTTPREQUEST_PROXYSETTING_DIRECT (never proxy loopback)
         http.SetTimeouts(500, 500, 1000, 1000)
         http.Open("POST", url, false)
-        http.SetRequestHeader("Content-Type", "application/json")
+        http.SetRequestHeader("Content-Type", "application/json; charset=utf-8")
         http.Send(body)
         return http.Status = 200
     } catch {
@@ -68,7 +86,7 @@ AdjustKikiteVolume(delta) {
     if (stateJson = "")
         return
 
-    if RegExMatch(stateJson, '"volume"\s*:\s*([0-9]+(?:\.[0-9]+)?)', &m) {
+    if RegExMatch(stateJson, '"volume"\s*:\s*([0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)', &m) {
         current := Number(m[1])
         nextVol := Round(Max(0.0, Min(1.0, current + delta)), 2)
         SendKikiteControl("volume", Format("{:.2f}", nextVol))

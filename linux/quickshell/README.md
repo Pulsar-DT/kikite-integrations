@@ -1,6 +1,6 @@
 # Quickshell Integration
 
-Quickshell is a QML-based Wayland shell. This integration uses `kikite-waybar` (SSE streamer) or `kikite-ctl watch` (JSON streamer) as subprocesses.
+Quickshell is a QML-based Wayland shell. This integration uses `kikite-waybar` (SSE streamer) or `kikite-ctl watch --json` (JSON streamer) as subprocesses.
 
 ## Setup
 
@@ -12,7 +12,7 @@ import qs.services
 
 Process {
     id: kikite
-    command: ["kikite-waybar"]  // or ["kikite-ctl", "watch"]
+    command: ["kikite-waybar"]  // or ["kikite-ctl", "watch", "--json"]
     onStdoutChanged: {
         // Parse JSON lines from stdout
         const lines = stdout.toString().trim().split("\n")
@@ -25,12 +25,12 @@ Process {
 }
 ```
 
-Or use `kikite-ctl watch` for raw state JSON:
+Or use `kikite-ctl watch --json` for raw state JSON:
 
 ```qml
 Process {
     id: kikite
-    command: ["kikite-ctl", "watch"]
+    command: ["kikite-ctl", "watch", "--json"]
     onStdoutChanged: {
         const state = JSON.parse(stdout.toString().trim())
         // state.playing, state.track.title, state.track.artist, etc.

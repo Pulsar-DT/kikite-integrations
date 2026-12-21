@@ -45,61 +45,153 @@ func main() {
 	os.Exit(app.run(ctx, os.Args[1:]))
 }
 
-func (a *cliApp) run(ctx context.Context, args []string) int {
-	fs := flag.NewFlagSet("kikite-ctl", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
+type globalFlags struct {
+	rawURL      string
+	socketPath  string
+	jsonOutput  bool
+	showVersion bool
+}
 
-	var (
-		rawURL      string
-		socketPath  string
-		jsonOutput  bool
-		showVersion bool
-	)
-	fs.StringVar(&rawURL, "url", "", "Override Kikite IPC HTTP base URL")
-	fs.StringVar(&socketPath, "socket", "", "Override Kikite IPC Unix domain socket path")
-	fs.BoolVar(&jsonOutput, "json", false, "Output raw JSON where applicable")
-	fs.BoolVar(&showVersion, "version", false, "Print version and exit")
+// extractGlobalFlags pulls global flags (--url, --socket, --json, --version)
+// from anywhere in args (before or after the subcommand), stopping at "--" and
+// leaving subcommand flags, negative numbers (e.g. -5000, -5%), and positional
+// arguments intact in order.
+func extractGlobalFlags(args []string) (globalFlags, []string, error) {
+	var gf globalFlags
+	rest := make([]string, 0, len(args))
 
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			a.printUsage(a.stdout)
-			return exitOK
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			rest = append(rest, args[i:]...)
+			break
 		}
+		// Preserve subcommand flags that consume the next argument verbatim.
+		if arg == "-o" || arg == "--output" || arg == "--track-id" {
+			rest = append(rest, arg)
+			if i+1 < len(args) {
+				i++
+				rest = append(rest, args[i])
+			}
+			continue
+		}
+
+		name, val, hasEq := splitFlagToken(arg)
+		switch name {
+		case "url":
+			if !hasEq {
+				if i+1 >= len(args) {
+					return gf, nil, fmt.Errorf("flag needs an argument: %s", arg)
+				}
+				i++
+				val = args[i]
+			}
+			gf.rawURL = val
+		case "socket":
+			if !hasEq {
+				if i+1 >= len(args) {
+					return gf, nil, fmt.Errorf("flag needs an argument: %s", arg)
+				}
+				i++
+				val = args[i]
+			}
+			gf.socketPath = val
+		case "json":
+			if !hasEq {
+				gf.jsonOutput = true
+			} else {
+				b, err := strconv.ParseBool(val)
+				if err != nil {
+					return gf, nil, fmt.Errorf("invalid boolean value %q for %s", val, arg)
+				}
+				gf.jsonOutput = b
+			}
+		case "version":
+			if !hasEq {
+				gf.showVersion = true
+			} else {
+				b, err := strconv.ParseBool(val)
+				if err != nil {
+					return gf, nil, fmt.Errorf("invalid boolean value %q for %s", val, arg)
+				}
+				gf.showVersion = b
+			}
+		default:
+			rest = append(rest, arg)
+		}
+	}
+
+	return gf, rest, nil
+}
+
+func splitFlagToken(arg string) (name, value string, hasEq bool) {
+	if len(arg) < 2 || arg[0] != '-' {
+		return "", "", false
+	}
+	trimmed := arg[1:]
+	if strings.HasPrefix(trimmed, "-") {
+		trimmed = trimmed[1:]
+	}
+	if trimmed == "" {
+		return "", "", false
+	}
+	if idx := strings.IndexByte(trimmed, '='); idx >= 0 {
+		return trimmed[:idx], trimmed[idx+1:], true
+	}
+	return trimmed, "", false
+}
+
+func stripLeadingDoubleDash(args []string) []string {
+	if len(args) > 0 && args[0] == "--" {
+		return args[1:]
+	}
+	return args
+}
+
+func (a *cliApp) run(ctx context.Context, args []string) int {
+	gf, rest, err := extractGlobalFlags(args)
+	if err != nil {
 		fmt.Fprintf(a.stderr, "kikite-ctl: %v\n\n", err)
 		a.printUsage(a.stderr)
 		return exitUsage
 	}
 
-	if showVersion {
+	if gf.showVersion {
 		fmt.Fprintf(a.stdout, "kikite-ctl %s\n", version)
 		return exitOK
 	}
 
-	if strings.TrimSpace(rawURL) != "" && strings.TrimSpace(socketPath) != "" {
-		fmt.Fprintln(a.stderr, "kikite-ctl: cannot specify both --url and --socket")
-		return exitUsage
-	}
-
-	rest := fs.Args()
 	if len(rest) == 0 {
 		a.printUsage(a.stderr)
 		return exitUsage
 	}
 
-	cmd := rest[0]
-	cmdArgs := rest[1:]
-
-	if cmd == "help" {
+	if rest[0] == "-h" || rest[0] == "--help" || rest[0] == "-help" || rest[0] == "help" {
 		a.printUsage(a.stdout)
 		return exitOK
 	}
 
-	var opts []ipc.Option
-	if strings.TrimSpace(rawURL) != "" {
-		opts = append(opts, ipc.WithURL(rawURL))
+	if strings.HasPrefix(rest[0], "-") {
+		fmt.Fprintf(a.stderr, "kikite-ctl: unknown flag %q\n\n", rest[0])
+		a.printUsage(a.stderr)
+		return exitUsage
 	}
-	if strings.TrimSpace(socketPath) != "" {
-		opts = append(opts, ipc.WithSocket(socketPath))
+
+	if strings.TrimSpace(gf.rawURL) != "" && strings.TrimSpace(gf.socketPath) != "" {
+		fmt.Fprintln(a.stderr, "kikite-ctl: cannot specify both --url and --socket")
+		return exitUsage
+	}
+
+	cmd := rest[0]
+	cmdArgs := rest[1:]
+	jsonOutput := gf.jsonOutput
+
+	var opts []ipc.Option
+	if strings.TrimSpace(gf.rawURL) != "" {
+		opts = append(opts, ipc.WithURL(gf.rawURL))
+	}
+	if strings.TrimSpace(gf.socketPath) != "" {
+		opts = append(opts, ipc.WithSocket(gf.socketPath))
 	}
 	client := ipc.NewClient(opts...)
 
@@ -331,13 +423,15 @@ func (a *cliApp) cmdEndpoint(client *ipc.Client, args []string, jsonOutput bool)
 	ep := client.Endpoint()
 	if jsonOutput {
 		out := struct {
-			Endpoint   string `json:"endpoint"`
-			URL        string `json:"url"`
-			SocketPath string `json:"socketPath,omitempty"`
+			Endpoint    string `json:"endpoint"`
+			URL         string `json:"url"`
+			SocketPath  string `json:"socketPath,omitempty"`
+			FallbackURL string `json:"fallbackUrl,omitempty"`
 		}{
-			Endpoint:   ep.String(),
-			URL:        ep.URL,
-			SocketPath: ep.SocketPath,
+			Endpoint:    ep.String(),
+			URL:         ep.URL,
+			SocketPath:  ep.SocketPath,
+			FallbackURL: ep.FallbackURL,
 		}
 		if err := writeJSON(a.stdout, out); err != nil {
 			return a.failRuntime(err)
@@ -363,6 +457,7 @@ func (a *cliApp) cmdSeek(ctx context.Context, client *ipc.Client, args []string,
 		fmt.Fprintln(a.stdout, "Usage: kikite-ctl seek <ms>")
 		return exitOK
 	}
+	args = stripLeadingDoubleDash(args)
 	if len(args) != 1 {
 		return a.failUsage("seek requires <ms>")
 	}
@@ -381,6 +476,7 @@ func (a *cliApp) cmdSeekBy(ctx context.Context, client *ipc.Client, args []strin
 		fmt.Fprintln(a.stdout, "Usage: kikite-ctl seek-by <delta-ms>")
 		return exitOK
 	}
+	args = stripLeadingDoubleDash(args)
 	if len(args) != 1 {
 		return a.failUsage("seek-by requires <delta-ms>")
 	}
@@ -399,6 +495,7 @@ func (a *cliApp) cmdVolume(ctx context.Context, client *ipc.Client, args []strin
 		fmt.Fprintln(a.stdout, "Usage: kikite-ctl volume <0.0-1.0 | 0-100% | +5% | -5%>")
 		return exitOK
 	}
+	args = stripLeadingDoubleDash(args)
 	if len(args) != 1 {
 		return a.failUsage("volume requires <0.0-1.0 | 0-100%% | +5%% | -5%%>")
 	}
@@ -546,7 +643,7 @@ func (a *cliApp) printUsage(w io.Writer) {
 
 Control and inspect a running Kikite Desktop instance via IPC Protocol v1.
 
-Global flags:
+Global flags (may appear before or after the command):
   --url <url>        Override Kikite IPC HTTP base URL
   --socket <path>    Override Kikite IPC Unix domain socket path
   --json             Output raw JSON where applicable
@@ -595,7 +692,7 @@ func formatHumanStatus(st ipc.State, now time.Time) string {
 		star = " ★"
 	}
 
-	artist := strings.TrimSpace(st.Track.Artist)
+	artist := st.Track.DisplayArtist()
 	if artist == "" {
 		artist = "Unknown Artist"
 	}

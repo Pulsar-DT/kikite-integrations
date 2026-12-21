@@ -76,7 +76,7 @@ func formatWaybarPayload(state *ipc.State, maxLen int, ascii bool) waybarPayload
 		}
 	}
 
-	artist := sanitizeSingleLine(state.Track.Artist)
+	artist := sanitizeSingleLine(state.Track.DisplayArtist())
 	if artist == "" {
 		artist = "Unknown Artist"
 	}
@@ -144,23 +144,33 @@ func marshalPayload(p waybarPayload) (string, error) {
 }
 
 func stream(ctx context.Context, client *ipc.Client, out io.Writer, maxLen int, ascii bool) error {
+	streamCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	var lastLine string
 	var emitted bool
+	var writeErr error
 
-	return client.WatchLoop(ctx, func(st *ipc.State) {
-		line, err := marshalPayload(formatWaybarPayload(st, maxLen, ascii))
-		if err != nil {
+	err := client.WatchLoop(streamCtx, func(st *ipc.State) {
+		line, merr := marshalPayload(formatWaybarPayload(st, maxLen, ascii))
+		if merr != nil {
 			return
 		}
 		if emitted && line == lastLine {
 			return
 		}
-		if _, err := fmt.Fprintln(out, line); err != nil {
+		if _, werr := fmt.Fprintln(out, line); werr != nil {
+			writeErr = werr
+			cancel()
 			return
 		}
 		lastLine = line
 		emitted = true
 	})
+	if writeErr != nil && !errors.Is(writeErr, syscall.EPIPE) {
+		return writeErr
+	}
+	return err
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {

@@ -37,7 +37,7 @@ sketchybar --add item kikite right \
                  script=""
 ```
 
-When `--cover` is enabled, `kikite-sketchybar` downloads `/cover` atomically to `$TMPDIR/kikite-sketchybar/cover.img` (only when the track ID changes) and sets `background.image` and `background.image.drawing=on`. You can style the thumbnail in `sketchybarrc` with `background.image.scale`, `background.image.corner_radius`, and `background.image.padding_right`.
+When `--cover` is enabled, `kikite-sketchybar` downloads `/cover` atomically to `$TMPDIR/kikite-sketchybar/cover.<ext>` (`.jpg`, `.png`, `.webp`, or `.gif` matching the image's MIME type, only when the track ID changes) and sets `background.image` and `background.image.drawing=on`. You can style the thumbnail in `sketchybarrc` with `background.image.scale`, `background.image.corner_radius`, and `background.image.padding_right`.
 
 ## Running the Helper
 
@@ -82,7 +82,7 @@ kikite-sketchybar --item kikite &
 | `--item` | `kikite` | SketchyBar item name to update |
 | `--max-len` | `44` | Max label length in Unicode runes |
 | `--cover` | `false` | Download `/cover` and attach it to `background.image` |
-| `--cover-dir` | `$TMPDIR/kikite-sketchybar` | Directory where `cover.img` is cached |
+| `--cover-dir` | `$TMPDIR/kikite-sketchybar` | Directory where `cover.<ext>` is cached |
 | `--sketchybar` | `sketchybar` | Path to the `sketchybar` binary |
 | `--url` | *(auto-discovered)* | Override Kikite IPC HTTP base URL |
 | `--socket` | *(auto-discovered)* | Override Kikite IPC Unix domain socket path |

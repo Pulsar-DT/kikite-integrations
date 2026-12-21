@@ -85,7 +85,7 @@ powershell.exe -NoProfile -WindowStyle Hidden -Command "Import-Module 'C:\path\t
 pwsh -NoProfile -WindowStyle Hidden -Command "Import-Module 'C:\path\to\KikiteIpc.psm1'; Send-KikiteControl -Action seekRelative -Value 15000"
 ```
 
-> **Tip — ultra-fast (<2 ms) hotkeys & Stream Deck actions:** Spawning a fresh PowerShell process takes ~150–300 ms per keypress. For zero-latency hotkeys or Stream Deck buttons, prefer the native **`kikite-ctl.exe`** binary (e.g., `kikite-ctl.exe toggle`, `kikite-ctl.exe star`, `kikite-ctl.exe seek-rel 10000`) or the [AutoHotkey v2 script](../autohotkey/README.md), both of which complete in under 2 ms with no shell startup overhead.
+> **Tip — ultra-fast (<2 ms) hotkeys & Stream Deck actions:** Spawning a fresh PowerShell process takes ~150–300 ms per keypress. For zero-latency hotkeys or Stream Deck buttons, prefer the native **`kikite-ctl.exe`** binary (e.g., `kikite-ctl.exe play-pause`, `kikite-ctl.exe star`, `kikite-ctl.exe seek-by +10000`) or the [AutoHotkey v2 script](../autohotkey/README.md), both of which complete in under 2 ms with no shell startup overhead.
 
 ## Exported Functions
 

@@ -112,7 +112,7 @@ func parseFlags(args []string, stderr io.Writer) (config, error) {
 	}
 
 	cfg.coverName = strings.TrimSpace(cfg.coverName)
-	if cfg.coverName == "" || cfg.coverName == "." || cfg.coverName == ".." || strings.ContainsAny(cfg.coverName, `/\`) {
+	if cfg.coverName == "" || cfg.coverName == "." || cfg.coverName == ".." || strings.ContainsAny(cfg.coverName, `/\:`) {
 		return config{}, fmt.Errorf("invalid --cover-name %q: must be a filename without path separators", cfg.coverName)
 	}
 
@@ -152,12 +152,30 @@ func (s *syncer) removeCover() error {
 	if s.coverKnownAbsent {
 		return nil
 	}
-	err := os.Remove(filepath.Join(s.outDir, s.coverName))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("remove cover %s: %w", s.coverName, err)
+	coverPath := filepath.Join(s.outDir, s.coverName)
+	attempts := 1
+	if runtime.GOOS == "windows" {
+		attempts = 4
 	}
-	s.coverKnownAbsent = true
-	return nil
+	var err error
+	for i := 0; i < attempts; i++ {
+		err = os.Remove(coverPath)
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			s.coverKnownAbsent = true
+			return nil
+		}
+		if i+1 < attempts {
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
+	return fmt.Errorf("remove cover %s: %w", s.coverName, err)
+}
+
+func sanitizeMetadata(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.ReplaceAll(s, "\r", " ")
+	return strings.TrimSpace(s)
 }
 
 func (s *syncer) formatNowPlaying(title, artist, album string) string {
@@ -206,9 +224,9 @@ func (s *syncer) Sync(ctx context.Context, state *ipc.State) error {
 		return s.writeCleared(status)
 	}
 
-	title := state.Track.Title
-	artist := state.Track.Artist
-	album := state.Track.Album
+	title := sanitizeMetadata(state.Track.Title)
+	artist := sanitizeMetadata(state.Track.DisplayArtist())
+	album := sanitizeMetadata(state.Track.Album)
 	nowPlaying := s.formatNowPlaying(title, artist, album)
 
 	var firstErr error
@@ -332,7 +350,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
-		fmt.Fprintf(stderr, "kikite-obs: %v\n", err)
+		// flag.FlagSet already prints parse errors and usage; only print our own validation errors.
+		if !strings.HasPrefix(err.Error(), "flag ") && !strings.HasPrefix(err.Error(), "invalid value ") {
+			fmt.Fprintf(stderr, "kikite-obs: %v\n", err)
+		}
 		return 2
 	}
 	if cfg.showVersion {

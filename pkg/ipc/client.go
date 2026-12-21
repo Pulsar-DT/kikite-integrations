@@ -158,13 +158,17 @@ func (c *Client) transportFor(ep Endpoint) (*http.Transport, error) {
 	return c.tcpTransport, nil
 }
 
-func (c *Client) do(ctx context.Context, ep Endpoint, method, reqPath string, body io.Reader, contentType, accept string, streaming bool) (*http.Response, error) {
+func (c *Client) doOnce(ctx context.Context, ep Endpoint, method, reqPath string, body []byte, contentType, accept string, streaming bool) (*http.Response, error) {
 	hc, err := c.httpClientFor(ep, streaming)
 	if err != nil {
 		return nil, err
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, ep.URL+reqPath, body)
+	var bodyReader io.Reader
+	if body != nil {
+		bodyReader = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, ep.URL+reqPath, bodyReader)
 	if err != nil {
 		return nil, err
 	}
@@ -179,6 +183,22 @@ func (c *Client) do(ctx context.Context, ep Endpoint, method, reqPath string, bo
 	}
 
 	return hc.Do(req)
+}
+
+func (c *Client) do(ctx context.Context, ep Endpoint, method, reqPath string, body []byte, contentType, accept string, streaming bool) (*http.Response, error) {
+	resp, err := c.doOnce(ctx, ep, method, reqPath, body, contentType, accept, streaming)
+	if err == nil {
+		return resp, nil
+	}
+	if ctx.Err() == nil && c.customHTTPClient == nil && ep.SocketPath != "" && ep.FallbackURL != "" {
+		fallbackEp := Endpoint{URL: ep.FallbackURL}
+		fbResp, fbErr := c.doOnce(ctx, fallbackEp, method, reqPath, body, contentType, accept, streaming)
+		if fbErr == nil {
+			return fbResp, nil
+		}
+		return nil, fmt.Errorf("unix socket %s failed (%v); fallback %s: %w", ep.SocketPath, err, ep.FallbackURL, fbErr)
+	}
+	return nil, err
 }
 
 // Health calls GET /health and returns the server's liveness and version metadata.
@@ -270,6 +290,21 @@ func (c *Client) Lyrics(ctx context.Context, trackID string) ([]StructuredLyrics
 	return out, nil
 }
 
+// Search calls GET /search?q=<query> and returns up to 20 matching tracks from
+// Kikite's active OpenSubsonic server.
+func (c *Client) Search(ctx context.Context, query string) ([]SearchResult, error) {
+	q := strings.TrimSpace(query)
+	reqPath := "/search?q=" + url.QueryEscape(q)
+	var out []SearchResult
+	if err := c.getJSON(ctx, reqPath, &out); err != nil {
+		return nil, err
+	}
+	if out == nil {
+		out = []SearchResult{}
+	}
+	return out, nil
+}
+
 // Control sends a playback or window control command via POST /control with
 // Content-Type: application/json. Pass nil for value when the action takes no
 // argument (or uses its default toggle/cycle behavior).
@@ -281,13 +316,16 @@ func (c *Client) Control(ctx context.Context, action string, value any) error {
 	if err != nil {
 		return fmt.Errorf("encode control request: %w", err)
 	}
+	return c.postControl(ctx, payload)
+}
 
+func (c *Client) postControl(ctx context.Context, payload []byte) error {
 	resp, err := c.do(
 		ctx,
 		c.Endpoint(),
 		http.MethodPost,
 		"/control",
-		bytes.NewReader(payload),
+		payload,
 		"application/json",
 		"application/json",
 		false,
@@ -390,6 +428,21 @@ func (c *Client) SetSpeed(ctx context.Context, speed float64) error {
 // ToggleStar stars or unstars the currently playing track.
 func (c *Client) ToggleStar(ctx context.Context) error {
 	return c.Control(ctx, "toggleStar", nil)
+}
+
+// PlayTrack plays a track from the current queue by its track ID.
+func (c *Client) PlayTrack(ctx context.Context, trackID string) error {
+	payload, err := json.Marshal(struct {
+		Action  string `json:"action"`
+		TrackID string `json:"trackId"`
+	}{
+		Action:  "playTrack",
+		TrackID: strings.TrimSpace(trackID),
+	})
+	if err != nil {
+		return fmt.Errorf("encode playTrack request: %w", err)
+	}
+	return c.postControl(ctx, payload)
 }
 
 // RaiseWindow brings the Kikite window to the foreground.

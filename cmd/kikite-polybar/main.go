@@ -30,7 +30,7 @@ func formatPolybarLine(state *ipc.State, maxLen int) string {
 		return ""
 	}
 
-	artist := sanitizeSingleLine(state.Track.Artist)
+	artist := sanitizeSingleLine(state.Track.DisplayArtist())
 	if artist == "" {
 		artist = "Unknown Artist"
 	}
@@ -58,20 +58,30 @@ func formatPolybarLine(state *ipc.State, maxLen int) string {
 }
 
 func stream(ctx context.Context, client *ipc.Client, out io.Writer, maxLen int) error {
+	streamCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	var lastLine string
 	var emitted bool
+	var writeErr error
 
-	return client.WatchLoop(ctx, func(st *ipc.State) {
+	err := client.WatchLoop(streamCtx, func(st *ipc.State) {
 		line := formatPolybarLine(st, maxLen)
 		if emitted && line == lastLine {
 			return
 		}
-		if _, err := fmt.Fprintln(out, line); err != nil {
+		if _, werr := fmt.Fprintln(out, line); werr != nil {
+			writeErr = werr
+			cancel()
 			return
 		}
 		lastLine = line
 		emitted = true
 	})
+	if writeErr != nil && !errors.Is(writeErr, syscall.EPIPE) {
+		return writeErr
+	}
+	return err
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {

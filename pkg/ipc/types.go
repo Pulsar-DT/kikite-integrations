@@ -70,6 +70,33 @@ type Track struct {
 	Starred    bool     `json:"starred"`
 }
 
+// DisplayArtist returns the track's trimmed Artist string, falling back to
+// joining non-empty entries in Artists with ", ".
+func (t Track) DisplayArtist() string {
+	if a := strings.TrimSpace(t.Artist); a != "" {
+		return a
+	}
+	if len(t.Artists) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(t.Artists))
+	for _, a := range t.Artists {
+		if trimmed := strings.TrimSpace(a); trimmed != "" {
+			parts = append(parts, trimmed)
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// SearchResult describes a track entry returned by GET /search?q=<query>.
+type SearchResult struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Artist   string `json:"artist"`
+	Album    string `json:"album"`
+	CoverArt string `json:"coverArt,omitempty"`
+}
+
 // Session describes an active Listen-Along session in a playback State snapshot.
 type Session struct {
 	ID        string `json:"id"`
@@ -128,10 +155,18 @@ func (s State) LivePositionMs(now time.Time) int64 {
 	return pos
 }
 
+// LyricAgent identifies a vocal agent in a StructuredLyrics entry.
+type LyricAgent struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+	Role string `json:"role,omitempty"`
+}
+
 // LyricLine represents a single line in a StructuredLyrics response.
 type LyricLine struct {
 	Start *int64 `json:"start,omitempty"`
 	End   *int64 `json:"end,omitempty"`
+	Type  string `json:"type,omitempty"`
 	Value string `json:"value"`
 }
 
@@ -143,6 +178,8 @@ type StructuredLyrics struct {
 	Lang          string          `json:"lang"`
 	Synced        bool            `json:"synced"`
 	Offset        int64           `json:"offset,omitempty"`
+	Kind          string          `json:"kind,omitempty"`
+	Agents        []LyricAgent    `json:"agents,omitempty"`
 	Source        string          `json:"source,omitempty"`
 	Timing        string          `json:"timing,omitempty"`
 	Instrumental  bool            `json:"instrumental,omitempty"`

@@ -30,6 +30,15 @@ function Get-KikitePropertyValue {
     return $null
 }
 
+function Format-KikiteBaseUrl {
+    param([string]$RawUrl)
+    $u = $RawUrl.Trim().TrimEnd('/')
+    if ($u -notmatch '^[a-zA-Z][a-zA-Z0-9+.-]*://') {
+        $u = "http://$u"
+    }
+    return $u
+}
+
 function Get-KikiteIpcUrl {
     <#
     .SYNOPSIS
@@ -48,10 +57,10 @@ function Get-KikiteIpcUrl {
     )
 
     if (-not [string]::IsNullOrWhiteSpace($Url)) {
-        return $Url.Trim().TrimEnd('/')
+        return Format-KikiteBaseUrl -RawUrl $Url
     }
     if (-not [string]::IsNullOrWhiteSpace($env:KIKITE_IPC_URL)) {
-        return $env:KIKITE_IPC_URL.Trim().TrimEnd('/')
+        return Format-KikiteBaseUrl -RawUrl $env:KIKITE_IPC_URL
     }
 
     $baseDir = if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
@@ -242,6 +251,7 @@ function Watch-KikiteState {
     $emitted = 0
 
     while ($true) {
+        $handler = $null
         $client = $null
         $request = $null
         $response = $null
@@ -252,7 +262,10 @@ function Watch-KikiteState {
             $base = Get-KikiteIpcUrl -Url $Url
             $eventsUri = "$base/events"
 
-            $client = New-Object System.Net.Http.HttpClient
+            # Never route local loopback IPC traffic through a system/VPN proxy.
+            $handler = New-Object System.Net.Http.HttpClientHandler
+            $handler.UseProxy = $false
+            $client = New-Object System.Net.Http.HttpClient($handler)
             $client.Timeout = [System.Threading.Timeout]::InfiniteTimeSpan
 
             $request = New-Object System.Net.Http.HttpRequestMessage(
@@ -361,6 +374,7 @@ function Watch-KikiteState {
             if ($null -ne $response) { $response.Dispose() }
             if ($null -ne $request) { $request.Dispose() }
             if ($null -ne $client) { $client.Dispose() }
+            if ($null -ne $handler) { $handler.Dispose() }
         }
 
         if (-not $Reconnect) {
@@ -389,7 +403,7 @@ function Send-KikiteControl {
             'play', 'pause', 'togglePlayPause', 'stop',
             'next', 'previous', 'seek', 'seekRelative',
             'volume', 'shuffle', 'repeat', 'speed',
-            'toggleStar', 'raiseWindow', 'toggleWindow'
+            'toggleStar', 'playTrack', 'raiseWindow', 'toggleWindow'
         )]
         [string]$Action,
 
@@ -400,7 +414,11 @@ function Send-KikiteControl {
 
     $base = Get-KikiteIpcUrl -Url $Url
     $payload = @{ action = $Action }
-    if ($null -ne $Value) {
+    if ($Action -eq 'playTrack') {
+        if ($null -ne $Value) {
+            $payload.trackId = [string]$Value
+        }
+    } elseif ($null -ne $Value) {
         $payload.value = $Value
     }
     $bodyJson = $payload | ConvertTo-Json -Compress
@@ -409,7 +427,7 @@ function Send-KikiteControl {
     Invoke-RestMethod `
         -Uri "$base/control" `
         -Method Post `
-        -ContentType 'application/json' `
+        -ContentType 'application/json; charset=utf-8' `
         -Body $bodyBytes `
         -TimeoutSec 3
 }

@@ -1,6 +1,7 @@
 BIN_DIR := bin
 PREFIX ?= $(HOME)/.local
 GOOS ?= $(shell go env GOOS)
+GOARCH ?= $(shell go env GOARCH)
 
 LDFLAGS := -s -w
 ifneq ($(VERSION),)
@@ -29,7 +30,7 @@ build:
 	@mkdir -p "$(BIN_DIR)"
 	@set -e; for bin in $(BINARIES); do \
 		echo "Building $$bin$(EXE)..."; \
-		GOOS=$(GOOS) go build $(BUILD_FLAGS) -o "$(BIN_DIR)/$$bin$(EXE)" "./cmd/$$bin"; \
+		GOOS=$(GOOS) GOARCH=$(GOARCH) go build $(BUILD_FLAGS) -o "$(BIN_DIR)/$$bin$(EXE)" "./cmd/$$bin"; \
 	done
 
 build-all:

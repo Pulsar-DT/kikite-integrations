@@ -678,6 +678,45 @@ func TestPlaybackControls(t *testing.T) {
 			t.Fatalf("stdout = %q, want %q", stdout, `{"ok":true}`)
 		}
 	})
+
+	t.Run("global flags after subcommand", func(t *testing.T) {
+		code, stdout, stderr := runCLI(context.Background(), now, "status", "--json", "--url", mock.server.URL)
+		if code != exitOK {
+			t.Fatalf("status --json code = %d, want 0 (stderr: %s)", code, stderr)
+		}
+		var st ipc.State
+		if err := json.Unmarshal([]byte(stdout), &st); err != nil {
+			t.Fatalf("status --json invalid json %q: %v", stdout, err)
+		}
+		if st.Track == nil || st.Track.Title != "Title" {
+			t.Fatalf("unexpected state: %+v", st)
+		}
+
+		// Negative volume delta + trailing --json & --url= form
+		code, stdout, stderr = runCLI(context.Background(), now, "volume", "-5%", "--json", "--url="+mock.server.URL)
+		if code != exitOK {
+			t.Fatalf("volume -5%% --json code = %d, want 0 (stderr: %s)", code, stderr)
+		}
+		if strings.TrimSpace(stdout) != `{"ok":true}` {
+			t.Fatalf("stdout = %q, want ok json", stdout)
+		}
+
+		// Negative seek-by with double-dash separator and trailing --url
+		code, _, stderr = runCLI(context.Background(), now, "seek-by", "--url", mock.server.URL, "--", "-5000")
+		if code != exitOK {
+			t.Fatalf("seek-by -- -5000 code = %d, want 0 (stderr: %s)", code, stderr)
+		}
+		got := mock.lastControl(t)
+		if got.Action != "seekRelative" || string(got.Value) != "-5000" {
+			t.Fatalf("got %+v, want seekRelative -5000", got)
+		}
+
+		// Missing value for trailing --url produces usage error
+		code, _, stderr = runCLI(context.Background(), now, "status", "--url")
+		if code != exitUsage || !strings.Contains(stderr, "flag needs an argument") {
+			t.Fatalf("missing --url value: code=%d stderr=%q", code, stderr)
+		}
+	})
 }
 
 func assertVolumeControl(t *testing.T, got recordedControl, want float64) {

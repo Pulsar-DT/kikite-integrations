@@ -1,6 +1,6 @@
 # SwiftBar Integration
 
-SwiftBar is a macOS menu bar app that runs shell scripts. This integration uses `kikite-ctl` or `kikite-waybar` directly.
+SwiftBar is a macOS menu bar app that runs shell scripts. This integration uses `kikite-ctl` directly.
 
 ## Setup
 
@@ -23,6 +23,13 @@ if [ -z "$state" ]; then
   exit 0
 fi
 
+if [ "$(echo "$state" | jq -r '.track // empty')" = "" ]; then
+  echo "⏸ | color=gray"
+  echo "---"
+  echo "Nothing playing | color=gray"
+  exit 0
+fi
+
 playing=$(echo "$state" | jq -r '.playing')
 title=$(echo "$state" | jq -r '.track.title // "Unknown"')
 artist=$(echo "$state" | jq -r '.track.artist // "Unknown"')
@@ -39,9 +46,9 @@ echo "$icon $title | color=$color"
 echo "---"
 echo "$artist"
 echo "---"
-echo "Play/Pause | bash='kikite-ctl play-pause' terminal=false"
-echo "Next | bash='kikite-ctl next' terminal=false"
-echo "Previous | bash='kikite-ctl previous' terminal=false"
+echo "Play/Pause | bash=kikite-ctl param1=play-pause terminal=false refresh=true"
+echo "Next | bash=kikite-ctl param1=next terminal=false refresh=true"
+echo "Previous | bash=kikite-ctl param1=prev terminal=false refresh=true"
 ```
 
 Make executable:

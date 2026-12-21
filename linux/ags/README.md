@@ -10,7 +10,7 @@ Add to your AGS config (`~/.config/ags/app.js` or similar):
 import { Subprocess } from 'resource:///com/github/Aylur/ags/service/subprocess.js'
 
 const kikite = new Subprocess({
-    cmd: ['kikite-waybar'],  // or ['kikite-ctl', 'watch']
+    cmd: ['kikite-waybar'],  // or ['kikite-ctl', 'watch', '--json']
     stdout: CHALK  // line-by-line streaming
 })
 
@@ -23,11 +23,11 @@ kikite.connect('stdout', (_, line) => {
 kikite.start()
 ```
 
-Or use `kikite-ctl watch` for raw state:
+Or use `kikite-ctl watch --json` for raw state:
 
 ```javascript
 const kikite = new Subprocess({
-    cmd: ['kikite-ctl', 'watch'],
+    cmd: ['kikite-ctl', 'watch', '--json'],
     stdout: CHALK
 })
 

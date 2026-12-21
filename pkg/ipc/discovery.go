@@ -12,9 +12,12 @@ import (
 // Endpoint identifies how the client connects to Kikite's IPC server.
 // When SocketPath is non-empty, HTTP requests are dialed over that Unix domain
 // socket using URL (typically "http://localhost") as the request base URL.
+// When FallbackURL is also set (for example from ipc.json), transport-level
+// errors against a stale Unix socket transparently fall back to FallbackURL.
 type Endpoint struct {
-	URL        string
-	SocketPath string
+	URL         string
+	SocketPath  string
+	FallbackURL string
 }
 
 // IsUnix reports whether the endpoint connects via a Unix domain socket.
@@ -126,24 +129,39 @@ func ResolveEndpoint(explicitURL, explicitSocket string) Endpoint {
 	}
 
 	if disc, err := ReadDiscovery(); err == nil && disc != nil {
+		fallbackURL := discoveryHTTPURL(disc)
 		if supportsUnixSockets {
 			if sock := strings.TrimSpace(disc.SocketPath); sock != "" && socketFileExists(sock) {
-				return Endpoint{URL: "http://localhost", SocketPath: sock}
+				return Endpoint{
+					URL:         "http://localhost",
+					SocketPath:  sock,
+					FallbackURL: fallbackURL,
+				}
 			}
 		}
-		if u := strings.TrimSpace(disc.URL); u != "" {
-			return Endpoint{URL: normalizeBaseURL(u)}
-		}
-		if disc.Port > 0 {
-			host := strings.TrimSpace(disc.Host)
-			if host == "" {
-				host = DefaultHost
-			}
-			return Endpoint{URL: fmt.Sprintf("http://%s:%d", host, disc.Port)}
+		if fallbackURL != "" {
+			return Endpoint{URL: fallbackURL}
 		}
 	}
 
 	return Endpoint{URL: DefaultURL}
+}
+
+func discoveryHTTPURL(disc *Discovery) string {
+	if disc == nil {
+		return ""
+	}
+	if u := strings.TrimSpace(disc.URL); u != "" {
+		return normalizeBaseURL(u)
+	}
+	if disc.Port > 0 {
+		host := strings.TrimSpace(disc.Host)
+		if host == "" {
+			host = DefaultHost
+		}
+		return fmt.Sprintf("http://%s:%d", host, disc.Port)
+	}
+	return ""
 }
 
 func normalizeBaseURL(raw string) string {

@@ -340,7 +340,8 @@ func TestUpdaterCoverDownloadCachingAndCleanup(t *testing.T) {
 	defer srv.Close()
 
 	coverDir := t.TempDir()
-	coverPath := filepath.Join(coverDir, coverFilename)
+	coverJPG := filepath.Join(coverDir, "cover.jpg")
+	coverPNG := filepath.Join(coverDir, "cover.png")
 	mr := newMockRunner()
 	client := ipc.NewClient(ipc.WithURL(srv.URL))
 	u := newUpdater(config{
@@ -353,7 +354,7 @@ func TestUpdaterCoverDownloadCachingAndCleanup(t *testing.T) {
 
 	ctx := context.Background()
 
-	// 1. Track t1 playing: downloads coverA, passes background.image.
+	// 1. Track t1 playing (image/jpeg): downloads coverA to cover.jpg, passes background.image.
 	st1 := &ipc.State{
 		Playing: true,
 		Track:   &ipc.Track{ID: "t1", Artist: "Artist", Title: "Song"},
@@ -361,12 +362,12 @@ func TestUpdaterCoverDownloadCachingAndCleanup(t *testing.T) {
 	if err := u.handleState(ctx, st1); err != nil {
 		t.Fatalf("handleState(t1): %v", err)
 	}
-	gotBytes, err := os.ReadFile(coverPath)
+	gotBytes, err := os.ReadFile(coverJPG)
 	if err != nil {
-		t.Fatalf("read cover.img: %v", err)
+		t.Fatalf("read cover.jpg: %v", err)
 	}
 	if !bytes.Equal(gotBytes, coverA) {
-		t.Fatalf("cover.img = %q, want %q", gotBytes, coverA)
+		t.Fatalf("cover.jpg = %q, want %q", gotBytes, coverA)
 	}
 
 	// Ensure no leftover temp files remain in coverDir.
@@ -374,7 +375,7 @@ func TestUpdaterCoverDownloadCachingAndCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readdir coverDir: %v", err)
 	}
-	if len(entries) != 1 || entries[0].Name() != coverFilename {
+	if len(entries) != 1 || entries[0].Name() != "cover.jpg" {
 		t.Fatalf("unexpected files in coverDir: %v", entries)
 	}
 
@@ -387,8 +388,8 @@ func TestUpdaterCoverDownloadCachingAndCleanup(t *testing.T) {
 		t.Fatalf("handleState(t1 paused): %v", err)
 	}
 
-	// 3. Track t2 with IDENTICAL artist/title/playing state: new track ID downloads coverB
-	// and must still invoke sketchybar so it reloads cover.img.
+	// 3. Track t2 (image/png) with IDENTICAL artist/title/playing state: downloads coverB
+	// to cover.png, removes old cover.jpg, and still invokes sketchybar so it reloads.
 	st2 := &ipc.State{
 		Playing: false,
 		Track:   &ipc.Track{ID: "t2", Artist: "Artist", Title: "Song"},
@@ -396,15 +397,18 @@ func TestUpdaterCoverDownloadCachingAndCleanup(t *testing.T) {
 	if err := u.handleState(ctx, st2); err != nil {
 		t.Fatalf("handleState(t2): %v", err)
 	}
-	gotBytes, err = os.ReadFile(coverPath)
+	gotBytes, err = os.ReadFile(coverPNG)
 	if err != nil {
-		t.Fatalf("read cover.img after t2: %v", err)
+		t.Fatalf("read cover.png after t2: %v", err)
 	}
 	if !bytes.Equal(gotBytes, coverB) {
-		t.Fatalf("cover.img = %q, want %q", gotBytes, coverB)
+		t.Fatalf("cover.png = %q, want %q", gotBytes, coverB)
+	}
+	if _, err := os.Stat(coverJPG); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected old cover.jpg removed when switching to cover.png, stat err=%v", err)
 	}
 
-	// 4. Track t3 (404 no cover): removes stale cover.img and sets background.image.drawing=off.
+	// 4. Track t3 (404 no cover): removes stale cover.png and sets background.image.drawing=off.
 	st3 := &ipc.State{
 		Playing: true,
 		Track:   &ipc.Track{ID: "t3", Artist: "No Cover", Title: "Track"},
@@ -412,26 +416,26 @@ func TestUpdaterCoverDownloadCachingAndCleanup(t *testing.T) {
 	if err := u.handleState(ctx, st3); err != nil {
 		t.Fatalf("handleState(t3): %v", err)
 	}
-	if _, err := os.Stat(coverPath); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("expected cover.img removed on 404, stat err=%v", err)
+	if _, err := os.Stat(coverPNG); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected cover.png removed on 404, stat err=%v", err)
 	}
 	// Second event for t3 should NOT re-fetch /cover.
 	if err := u.handleState(ctx, st3); err != nil {
 		t.Fatalf("handleState(t3 repeat): %v", err)
 	}
 
-	// 5. Switch back to t1 (downloads coverA again), then stop (nil track): removes cover.img and omits background.image.
+	// 5. Switch back to t1 (downloads cover.jpg again), then stop (nil track): removes cover.jpg and omits background.image.
 	if err := u.handleState(ctx, st1); err != nil {
 		t.Fatalf("handleState(t1 again): %v", err)
 	}
-	if _, err := os.Stat(coverPath); err != nil {
-		t.Fatalf("expected cover.img recreated: %v", err)
+	if _, err := os.Stat(coverJPG); err != nil {
+		t.Fatalf("expected cover.jpg recreated: %v", err)
 	}
 	if err := u.handleState(ctx, nil); err != nil {
 		t.Fatalf("handleState(nil): %v", err)
 	}
-	if _, err := os.Stat(coverPath); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("expected cover.img removed when no track loaded, stat err=%v", err)
+	if _, err := os.Stat(coverJPG); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected cover.jpg removed when no track loaded, stat err=%v", err)
 	}
 
 	mu.Lock()
@@ -451,21 +455,21 @@ func TestUpdaterCoverDownloadCachingAndCleanup(t *testing.T) {
 		t.Fatalf("expected 6 sketchybar invocations, got %d: %#v", len(calls), calls)
 	}
 
-	// Verify call[0] (t1 playing with cover)
+	// Verify call[0] (t1 playing with cover.jpg)
 	want0 := []string{
 		"--set", "kikite", "drawing=on",
 		"icon=" + iconPlaying, "label=Artist — Song",
-		"background.image=" + coverPath, "background.image.drawing=on",
+		"background.image=" + coverJPG, "background.image.drawing=on",
 	}
 	if !slices.Equal(calls[0].args, want0) {
 		t.Fatalf("call[0] = %v, want %v", calls[0].args, want0)
 	}
 
-	// Verify call[2] (t2 with identical label still triggered reload)
+	// Verify call[2] (t2 with identical label still triggered reload with cover.png)
 	want2 := []string{
 		"--set", "kikite", "drawing=on",
 		"icon=" + iconPaused, "label=Artist — Song",
-		"background.image=" + coverPath, "background.image.drawing=on",
+		"background.image=" + coverPNG, "background.image.drawing=on",
 	}
 	if !slices.Equal(calls[2].args, want2) {
 		t.Fatalf("call[2] = %v, want %v", calls[2].args, want2)
@@ -535,7 +539,7 @@ func TestRunSSEEndToEnd(t *testing.T) {
 	defer srv.Close()
 
 	coverDir := t.TempDir()
-	coverPath := filepath.Join(coverDir, coverFilename)
+	coverPath := filepath.Join(coverDir, "cover.jpg")
 	mr := newMockRunner()
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -623,6 +627,7 @@ func TestVersionAndInvalidFlags(t *testing.T) {
 		{"--max-len", "0"},
 		{"--item", "   "},
 		{"--sketchybar", ""},
+		{"--url", "http://127.0.0.1:47823", "--socket", "/tmp/k.sock"},
 		{"unexpected-arg"},
 	} {
 		stdout.Reset()

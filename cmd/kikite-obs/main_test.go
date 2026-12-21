@@ -95,7 +95,7 @@ func TestParseFlagsAndVersion(t *testing.T) {
 
 	t.Run("invalid cover-name rejected", func(t *testing.T) {
 		var stderr bytes.Buffer
-		for _, bad := range []string{"", ".", "..", "sub/cover.jpg", `sub\cover.jpg`} {
+		for _, bad := range []string{"", ".", "..", "sub/cover.jpg", `sub\cover.jpg`, "C:cover.jpg"} {
 			if _, err := parseFlags([]string{"--cover-name", bad}, &stderr); err == nil {
 				t.Errorf("expected error for --cover-name %q", bad)
 			}
@@ -305,8 +305,20 @@ func TestCustomFormatTemplate(t *testing.T) {
 		{
 			name:   "default with missing artist",
 			format: defaultFormat,
-			track:  ipc.Track{ID: "2", Artist: "", Title: "Untitled Instrumental", Album: "Demo"},
+			track:  ipc.Track{ID: "2", Artist: "   ", Title: "Untitled Instrumental", Album: "Demo"},
 			want:   "Untitled Instrumental",
+		},
+		{
+			name:   "default with artists slice fallback",
+			format: defaultFormat,
+			track:  ipc.Track{ID: "2b", Artist: "", Artists: []string{"A", "B"}, Title: "Collab"},
+			want:   "A, B — Collab",
+		},
+		{
+			name:   "default with missing title",
+			format: defaultFormat,
+			track:  ipc.Track{ID: "2c", Artist: "Artist Only", Title: "  "},
+			want:   "Artist Only",
 		},
 		{
 			name:   "custom template with album",

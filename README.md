@@ -57,7 +57,12 @@ See [`pkg/ipc/README.md`](./pkg/ipc/README.md) for the full SDK guide (`WatchLoo
 | **`kikite-waybar`** | Linux (Wayland) | [`cmd/kikite-waybar/`](./cmd/kikite-waybar/) · [`linux/waybar/`](./linux/waybar/) | Live SSE Waybar JSON module with Pango escaping and zero polling |
 | **`kikite-polybar`** | Linux (X11) | [`cmd/kikite-polybar/`](./cmd/kikite-polybar/) · [`linux/polybar/`](./linux/polybar/) | Live SSE Polybar `tail = true` module |
 | **Linux WM Binds** | Linux | [`linux/hyprland/`](./linux/hyprland/) · [`linux/sway/`](./linux/sway/) · [`linux/niri/`](./linux/niri/) | Ready-to-source keybind configs calling `kikite-ctl` |
+| **Quickshell** | Linux (Wayland) | [`linux/quickshell/`](./linux/quickshell/) | QML shell integration via `kikite-waybar` or `kikite-ctl watch` subprocess |
+| **AGS** | Linux (Wayland) | [`linux/ags/`](./linux/ags/) | TypeScript/GJS shell integration via `Subprocess` API |
+| **Eww** | Linux (Wayland) | [`linux/eww/`](./linux/eww/) | YAML widget system integration via `defpoll` or streaming |
 | **`kikite-sketchybar`** | macOS | [`cmd/kikite-sketchybar/`](./cmd/kikite-sketchybar/) · [`macos/sketchybar/`](./macos/sketchybar/) | Live SSE SketchyBar helper with cover art caching and LaunchAgent plist |
+| **Raycast** | macOS | [`macos/raycast/`](./macos/raycast/) | TypeScript extension using `ShellScript` API for playback control |
+| **SwiftBar** | macOS | [`macos/swiftbar/`](./macos/swiftbar/) | Shell script menu bar plugin with `kikite-ctl` integration |
 | **PowerShell** | Windows | [`windows/powershell/`](./windows/powershell/) | Native `KikiteIpc.psm1` module (`Watch-KikiteState`, `Get-KikiteLivePosition`, Pester tests) |
 | **AutoHotkey v2** | Windows | [`windows/autohotkey/`](./windows/autohotkey/) | Zero-dependency global media, volume, seek, shuffle/repeat, and star hotkeys |
 | **`kikite-obs`** | Linux, macOS, Windows | [`cmd/kikite-obs/`](./cmd/kikite-obs/) · [`obs/`](./obs/) | Atomic Now-Playing text & cover art exporter for OBS Studio |

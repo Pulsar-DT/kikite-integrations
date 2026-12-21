@@ -61,6 +61,7 @@ See [`pkg/ipc/README.md`](./pkg/ipc/README.md) for the full SDK guide (`WatchLoo
 | **PowerShell** | Windows | [`windows/powershell/`](./windows/powershell/) | Native `KikiteIpc.psm1` module (`Watch-KikiteState`, `Get-KikiteLivePosition`, Pester tests) |
 | **AutoHotkey v2** | Windows | [`windows/autohotkey/`](./windows/autohotkey/) | Zero-dependency global media, volume, seek, shuffle/repeat, and star hotkeys |
 | **`kikite-obs`** | Linux, macOS, Windows | [`cmd/kikite-obs/`](./cmd/kikite-obs/) · [`obs/`](./obs/) | Atomic Now-Playing text & cover art exporter for OBS Studio |
+| **`denial_kikite`** | Linux (Denial WM) | [`denial/`](./denial/) | Denial compositor plugin: now-playing surfaces, status mark, window rules, SSE lyrics overlay |
 
 ---
 
@@ -108,4 +109,4 @@ make test
 
 ## Contributing
 
-Want to add an integration for your WM, bar, launcher, or OS (Quickshell, AGS, Eww, Denial, Raycast, SwiftBar, Rainmeter, YASB, Stream Deck, etc.)? See [CONTRIBUTING.md](./CONTRIBUTING.md).
+Want to add an integration for your WM, bar, launcher, or OS (Quickshell, AGS, Eww, Raycast, SwiftBar, Rainmeter, YASB, Stream Deck, etc.)? See [CONTRIBUTING.md](./CONTRIBUTING.md).

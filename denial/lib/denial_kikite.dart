@@ -13,7 +13,7 @@ import 'package:denial_flutter_sdk/services.dart';
 import 'package:denial_flutter_sdk/status_bar.dart';
 import 'package:denial_flutter_sdk/surfaces.dart';
 import 'package:denial_flutter_sdk/window_rules.dart';
-import 'package:material_ui/material_ui.dart' show Icons, LinearProgressIndicator, Theme;
+import 'package:material_ui/material_ui.dart' show Icons, IconButton, LinearProgressIndicator, Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -114,8 +114,50 @@ class _NowPlayingBodyState extends State<_NowPlayingBody> {
             padding: const EdgeInsets.only(top: 6),
             child: LinearProgressIndicator(value: progress, minHeight: 3),
           ),
+        if (!widget.compact) ...[
+          const SizedBox(height: 8),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.skip_previous),
+                iconSize: 20,
+                onPressed: () => unawaited(_send('previous')),
+                tooltip: 'Previous',
+              ),
+              IconButton(
+                icon: Icon(state.playing ? Icons.pause : Icons.play_arrow),
+                iconSize: 24,
+                onPressed: () => unawaited(_send('togglePlayPause')),
+                tooltip: state.playing ? 'Pause' : 'Play',
+              ),
+              IconButton(
+                icon: const Icon(Icons.skip_next),
+                iconSize: 20,
+                onPressed: () => unawaited(_send('next')),
+                tooltip: 'Next',
+              ),
+            ],
+          ),
+        ],
       ],
     );
+  }
+
+  Future<void> _send(String action) async {
+    try {
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
+      final request = await client.postUrl(
+        Uri.parse('${_kikiteIpcBaseUrl()}/control'),
+      );
+      request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+      request.write(jsonEncode({'action': action}));
+      final response = await request.close();
+      await response.drain<void>();
+      client.close(force: true);
+    } on Object {
+      // Kikite not running; MPRIS state will refresh on next poll.
+    }
   }
 }
 

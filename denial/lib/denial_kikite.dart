@@ -211,8 +211,28 @@ final class KikiteStatusMark implements ShellStatusMark {
   }
 }
 
-/// Kikite's loopback IPC port, from `lib/core/desktop/kikite_ipc_server.dart`.
+/// Kikite's default loopback IPC port, from `lib/core/desktop/kikite_ipc_server.dart`.
+/// Discovery file and `KIKITE_IPC_URL` override this when Kikite falls back to
+/// an ephemeral port.
 const int _kikiteIpcPort = 47823;
+
+String _kikiteIpcBaseUrl() {
+  final env = Platform.environment;
+  final explicit = env['KIKITE_IPC_URL']?.trim();
+  if (explicit != null && explicit.isNotEmpty) return explicit;
+  final xdg = env['XDG_RUNTIME_DIR']?.trim();
+  final dir = xdg != null && xdg.isNotEmpty
+      ? '$xdg/kikite'
+      : '${env['HOME']?.trim() ?? ''}/.cache/kikite';
+  if (dir.isEmpty || dir == '/.cache/kikite') return 'http://127.0.0.1:$_kikiteIpcPort';
+  try {
+    final decoded = jsonDecode(File('$dir/ipc.json').readAsStringSync());
+    if (decoded is Map && decoded['url'] is String) return decoded['url'] as String;
+  } on Object {
+    // Fall through to default port.
+  }
+  return 'http://127.0.0.1:$_kikiteIpcPort';
+}
 
 /// Synced-lyrics overlay fed by Kikite's loopback IPC server (Protocol v1,
 /// see kikite `docs/ipc.md`). Streams `/events` SSE for state changes and
@@ -272,7 +292,7 @@ class _LyricsOverlayBodyState extends State<_LyricsOverlayBody> {
     _client = client;
     try {
       final request = await client.getUrl(
-        Uri.parse('http://127.0.0.1:$_kikiteIpcPort/events'),
+        Uri.parse('${_kikiteIpcBaseUrl()}/events'),
       );
       final response = await request.close();
       if (response.statusCode != HttpStatus.ok || !mounted) {
@@ -326,7 +346,7 @@ class _LyricsOverlayBodyState extends State<_LyricsOverlayBody> {
     if (client == null) return null;
     try {
       final request = await client.getUrl(
-        Uri.parse('http://127.0.0.1:$_kikiteIpcPort$path'),
+        Uri.parse('${_kikiteIpcBaseUrl()}$path'),
       );
       final response = await request.close();
       if (response.statusCode != HttpStatus.ok) return null;

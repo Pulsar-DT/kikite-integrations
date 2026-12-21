@@ -7,10 +7,11 @@ import org.kde.plasma.core as PlasmaCore
 PlasmoidItem {
     id: root
     preferredRepresentation: fullRepresentation
-    Plasmoid.icon: "audio-x-generic"
+    Plasmoid.icon: state?.playing ? "media-playback-start" : "media-playback-pause"
 
     property string ipcUrl: "http://127.0.0.1:47823"
     property var state: null
+    property real progress: state && state.durationMs > 0 ? state.positionMs / state.durationMs : 0
 
     onStateChanged: {
         if (state && state.playing) {
@@ -46,46 +47,68 @@ PlasmoidItem {
     }
 
     fullRepresentation: ColumnLayout {
-        spacing: units.smallSpacing
-        Layout.minimumWidth: 280
-        Layout.maximumWidth: 320
+        spacing: units.smallSpacing * 2
+        Layout.minimumWidth: 320
+        Layout.maximumWidth: 360
 
-        Text {
-            text: state ? state.track?.title || "No track" : "Loading..."
-            font.pointSize: 11
-            elide: Text.ElideRight
+        RowLayout {
+            spacing: units.largeSpacing
             Layout.fillWidth: true
+
+            Image {
+                source: state?.track?.coverPath ? "file://" + state.track.coverPath : ""
+                Layout.preferredWidth: 64
+                Layout.preferredHeight: 64
+                fillMode: Image.PreserveAspectCrop
+                cache: false
+                visible: status === Image.Ready
+            }
+
+            ColumnLayout {
+                spacing: units.smallSpacing
+                Layout.fillWidth: true
+
+                Text {
+                    text: state?.track?.title || "No track"
+                    font.pointSize: theme.defaultFont.pointSize + 1
+                    font.bold: true
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+
+                Text {
+                    text: state?.track?.artist || ""
+                    font.pointSize: theme.defaultFont.pointSize - 1
+                    color: theme.palette.normal.midgroundText
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+            }
         }
 
-        Text {
-            text: state ? state.track?.artist || "" : ""
-            font.pointSize: 9
-            color: theme.palette.normal.midgroundText
-            elide: Text.ElideRight
+        ProgressBar {
+            id: progressBar
+            value: progress
             Layout.fillWidth: true
+            Layout.preferredHeight: units.smallSpacing * 2
         }
 
         RowLayout {
             spacing: units.smallSpacing
             Layout.alignment: Qt.AlignHCenter
 
-            Button {
-                text: "⏮"
+            ToolButton {
+                icon.name: "media-skip-backward"
                 onClicked: sendControl("previous")
             }
-            Button {
-                text: state?.playing ? "⏸" : "▶"
+            ToolButton {
+                icon.name: state?.playing ? "media-playback-pause" : "media-playback-start"
                 onClicked: sendControl("togglePlayPause")
             }
-            Button {
-                text: "⏭"
+            ToolButton {
+                icon.name: "media-skip-forward"
                 onClicked: sendControl("next")
             }
-        }
-
-        ProgressBar {
-            value: state ? (state.positionMs / state.durationMs) : 0
-            Layout.fillWidth: true
         }
     }
 

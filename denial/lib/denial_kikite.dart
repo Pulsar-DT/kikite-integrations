@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:denial_sdk/composition.dart';
 import 'package:denial_sdk/system.dart';
+import 'package:denial_flutter_sdk/actions.dart';
 import 'package:denial_flutter_sdk/dashboard.dart';
 import 'package:denial_flutter_sdk/lock_screen.dart';
 import 'package:denial_flutter_sdk/services.dart';
@@ -466,4 +467,121 @@ class _LyricLine {
 
   final int startMs;
   final String text;
+}
+
+@Provides(ShellQuickTile)
+final class KikiteQuickTile implements ShellQuickTile {
+  const KikiteQuickTile();
+
+  @override
+  String get id => 'denial_kikite.quick_tile';
+
+  @override
+  QuickTileState? watch(BuildContext context, WidgetRef ref) {
+    final media = ShellServicesScope.of(context).media;
+    return ref.watch(media).maybeWhen(
+      data: (state) {
+        if (!state.available || state.serviceName != _kikiteService) {
+          return null;
+        }
+        return QuickTileState(
+          icon: state.playing ? Icons.music_note : Icons.music_off,
+          title: 'Kikite',
+          subtitle: state.title.isEmpty ? null : state.title,
+          active: state.playing,
+        );
+      },
+      orElse: () => null,
+    );
+  }
+
+  @override
+  void activate(WidgetRef ref) {
+    unawaited(_sendControl('togglePlayPause'));
+  }
+}
+
+@Provides(ShellAction)
+final class KikitePlayPauseAction implements ShellAction {
+  const KikitePlayPauseAction();
+
+  @override
+  String get id => 'denial_kikite.play_pause';
+
+  @override
+  String get provider => 'denial_kikite';
+
+  @override
+  String label(BuildContext context) => 'Kikite: Play/Pause';
+
+  @override
+  String description(BuildContext context) =>
+      'Toggle playback in Kikite';
+
+  @override
+  Future<void> invoke(ShellActionContext context) async {
+    await _sendControl('togglePlayPause');
+  }
+}
+
+@Provides(ShellAction)
+final class KikiteNextAction implements ShellAction {
+  const KikiteNextAction();
+
+  @override
+  String get id => 'denial_kikite.next';
+
+  @override
+  String get provider => 'denial_kikite';
+
+  @override
+  String label(BuildContext context) => 'Kikite: Next Track';
+
+  @override
+  String description(BuildContext context) =>
+      'Skip to next track in Kikite';
+
+  @override
+  Future<void> invoke(ShellActionContext context) async {
+    await _sendControl('next');
+  }
+}
+
+@Provides(ShellAction)
+final class KikitePreviousAction implements ShellAction {
+  const KikitePreviousAction();
+
+  @override
+  String get id => 'denial_kikite.previous';
+
+  @override
+  String get provider => 'denial_kikite';
+
+  @override
+  String label(BuildContext context) => 'Kikite: Previous Track';
+
+  @override
+  String description(BuildContext context) =>
+      'Go to previous track in Kikite';
+
+  @override
+  Future<void> invoke(ShellActionContext context) async {
+    await _sendControl('previous');
+  }
+}
+
+Future<void> _sendControl(String action) async {
+  try {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
+    final request = await client.postUrl(
+      Uri.parse('${_kikiteIpcBaseUrl()}/control'),
+    );
+    request.headers.set(HttpHeaders.contentTypeHeader, 'application/json');
+    request.write(jsonEncode({'action': action}));
+    final response = await request.close();
+    await response.drain<void>();
+    client.close(force: true);
+  } on Object {
+    // Kikite not running; MPRIS state will refresh on next poll.
+  }
 }

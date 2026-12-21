@@ -25,3 +25,7 @@ denial_plugin:
       count: 1
     - contract: package:denial_flutter_sdk/window_rules.dart#ShellWindowRules
       count: 1
+    - contract: package:denial_flutter_sdk/dashboard.dart#ShellQuickTile
+      count: 1
+    - contract: package:denial_flutter_sdk/actions.dart#ShellAction
+      count: 3

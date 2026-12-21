@@ -1,60 +1,107 @@
 # Kikite Integrations
 
-Official and community desktop integrations for **[Kikite](https://github.com/Pulsar-DT/kikite)** built on the cross-platform **Kikite Desktop IPC Protocol (`v1`)**.
+Official desktop integrations and **Go SDK** for **[Kikite](https://github.com/Pulsar-DT/kikite)** built on the cross-platform **Kikite Desktop IPC Protocol (`v1`)**.
 
-Every integration in this repository speaks the same local HTTP/JSON + Server-Sent Events (SSE) protocol (`GET /state`, `GET /events`, `GET /cover`, `GET /lyrics`, `POST /control`) across **Linux, macOS, and Windows** — see the full protocol specification in [`kikite/docs/ipc.md`](https://github.com/Pulsar-DT/kikite/blob/main/docs/ipc.md).
+Every binary and integration here is **zero-dependency native code** (Go stdlib, PowerShell, AutoHotkey v2, WM configs) — no Python runtime, ~1–2 ms hotkey startup, ~3–5 MB RAM for live SSE bar watchers, and automatic Unix domain socket + loopback HTTP discovery across **Linux, macOS, and Windows**.
+
+See the full protocol specification in [`kikite/docs/ipc.md`](https://github.com/Pulsar-DT/kikite/blob/main/docs/ipc.md).
 
 ---
 
-## Included Integrations
+## Official Go Package (`pkg/ipc`)
 
-| Path | Platform | Description |
-| --- | --- | --- |
-| [`cli/`](./cli/) | Linux, macOS, Windows | Zero-dependency `kikite-ctl` CLI for querying state, watching SSE updates, fetching cover art/lyrics, and controlling playback |
-| [`linux/waybar/`](./linux/waybar/) | Linux (Wayland) | Live SSE Waybar custom module (zero polling) with click & scroll controls |
-| [`linux/polybar/`](./linux/polybar/) | Linux (X11) | Live SSE Polybar `tail = true` module |
-| [`linux/hyprland/`](./linux/hyprland/) | Linux (Hyprland) | Ready-to-source Hyprland keybind config using `kikite-ctl` |
-| [`macos/sketchybar/`](./macos/sketchybar/) | macOS | Live SSE SketchyBar helper with cover art export and click controls |
-| [`windows/powershell/`](./windows/powershell/) | Windows | PowerShell module (`KikiteIpc.psm1`) for scripting, Stream Deck, and shortcuts |
-| [`windows/autohotkey/`](./windows/autohotkey/) | Windows | AutoHotkey v2 global playback & favorite hotkeys |
-| [`obs/`](./obs/) | Linux, macOS, Windows | Live SSE Now-Playing file sync for OBS Text & Image sources |
+Building your own Go tool, widget, hardware controller, or plugin? Import `pkg/ipc` directly (zero external dependencies):
+
+```bash
+go get github.com/Pulsar-DT/kikite-integrations/pkg/ipc
+```
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	"github.com/Pulsar-DT/kikite-integrations/pkg/ipc"
+)
+
+func main() {
+	client := ipc.NewClient() // auto-discovers ipc.json (Unix socket or loopback HTTP)
+	ctx := context.Background()
+
+	state, err := client.State(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if state.Track != nil {
+		fmt.Printf("%s — %s\n", state.Track.Artist, state.Track.Title)
+	}
+
+	// Typed playback controls
+	_ = client.TogglePlayPause(ctx)
+}
+```
+
+See [`pkg/ipc/README.md`](./pkg/ipc/README.md) for the full SDK guide (`WatchLoop`, `LivePositionMs`, `Cover`, `Lyrics`, and typed controls).
+
+---
+
+## Included Binaries & Integrations
+
+| Component | Platform | Path | Description |
+| --- | --- | --- | --- |
+| **`pkg/ipc`** | Linux, macOS, Windows | [`pkg/ipc/`](./pkg/ipc/) | Official zero-dependency Go client library for Kikite IPC v1 (HTTP + Unix socket + SSE) |
+| **`kikite-ctl`** | Linux, macOS, Windows | [`cmd/kikite-ctl/`](./cmd/kikite-ctl/) · [`cli/`](./cli/) | Instant native CLI (`status`, `watch`, `cover`, `lyrics`, `volume +5%`, `star`, etc.) |
+| **`kikite-waybar`** | Linux (Wayland) | [`cmd/kikite-waybar/`](./cmd/kikite-waybar/) · [`linux/waybar/`](./linux/waybar/) | Live SSE Waybar JSON module with Pango escaping and zero polling |
+| **`kikite-polybar`** | Linux (X11) | [`cmd/kikite-polybar/`](./cmd/kikite-polybar/) · [`linux/polybar/`](./linux/polybar/) | Live SSE Polybar `tail = true` module |
+| **Linux WM Binds** | Linux | [`linux/hyprland/`](./linux/hyprland/) · [`linux/sway/`](./linux/sway/) · [`linux/niri/`](./linux/niri/) | Ready-to-source keybind configs calling `kikite-ctl` |
+| **`kikite-sketchybar`** | macOS | [`cmd/kikite-sketchybar/`](./cmd/kikite-sketchybar/) · [`macos/sketchybar/`](./macos/sketchybar/) | Live SSE SketchyBar helper with cover art caching and LaunchAgent plist |
+| **PowerShell** | Windows | [`windows/powershell/`](./windows/powershell/) | Native `KikiteIpc.psm1` module (`Watch-KikiteState`, `Get-KikiteLivePosition`, Pester tests) |
+| **AutoHotkey v2** | Windows | [`windows/autohotkey/`](./windows/autohotkey/) | Zero-dependency global media, volume, seek, shuffle/repeat, and star hotkeys |
+| **`kikite-obs`** | Linux, macOS, Windows | [`cmd/kikite-obs/`](./cmd/kikite-obs/) · [`obs/`](./obs/) | Atomic Now-Playing text & cover art exporter for OBS Studio |
+
+---
+
+## Building & Installing
+
+### From Prebuilt Releases
+
+Download the archive for your OS/architecture from [GitHub Releases](https://github.com/Pulsar-DT/kikite-integrations/releases).
+
+### From Source (Go 1.23+)
+
+```bash
+# Build all binaries appropriate for your OS into ./bin/
+make build
+
+# Install into ~/.local/bin (override with PREFIX=/usr/local)
+make install
+
+# Or install an individual binary directly with Go:
+go install github.com/Pulsar-DT/kikite-integrations/cmd/kikite-ctl@latest
+```
 
 ---
 
 ## How Discovery Works
 
-When Kikite Desktop (`v0.0.84+`) is running, it binds to `http://127.0.0.1:47823` (falling back to an ephemeral loopback port if `47823` is taken) and writes a discovery file:
+When Kikite Desktop (`v0.0.84+`) is running, it binds to `http://127.0.0.1:47823` (falling back to an ephemeral loopback port if `47823` is taken), optionally exposes a `0600` Unix domain socket on Linux/macOS, and writes `ipc.json`:
 
 - **Linux:** `$XDG_RUNTIME_DIR/kikite/ipc.json` (fallback `~/.cache/kikite/ipc.json`)
 - **macOS:** `~/Library/Application Support/kikite/ipc.json`
 - **Windows:** `%LOCALAPPDATA%\kikite\ipc.json`
 
-All scripts here automatically read `ipc.json`, respect `KIKITE_IPC_URL` if set, and fall back to `http://127.0.0.1:47823`.
-
----
-
-## Quick Start
-
-```bash
-# Check status
-./cli/kikite-ctl status
-
-# Stream live JSON state events over SSE
-./cli/kikite-ctl watch
-
-# Control playback
-./cli/kikite-ctl play-pause
-./cli/kikite-ctl next
-./cli/kikite-ctl volume 0.7
-./cli/kikite-ctl star
-```
+All binaries and `pkg/ipc` automatically discover `ipc.json` (preferring the Unix socket on Linux/macOS when available), respect `KIKITE_IPC_URL` / `KIKITE_IPC_SOCKET`, and fall back to `http://127.0.0.1:47823`.
 
 ---
 
 ## Running Tests
 
 ```bash
-python3 -m unittest discover -s tests -v
+make test
+# Runs: go vet ./... && go test -race ./...
 ```
 
 ---

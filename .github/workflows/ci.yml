@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Vet & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -race ./...
+
+  cross-compile:
+    name: Cross-compile (${{ matrix.goos }}/${{ matrix.goarch }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            bins: "kikite-ctl kikite-obs kikite-waybar kikite-polybar"
+            ext: ""
+          - goos: linux
+            goarch: arm64
+            bins: "kikite-ctl kikite-obs kikite-waybar kikite-polybar"
+            ext: ""
+          - goos: darwin
+            goarch: amd64
+            bins: "kikite-ctl kikite-obs kikite-sketchybar"
+            ext: ""
+          - goos: darwin
+            goarch: arm64
+            bins: "kikite-ctl kikite-obs kikite-sketchybar"
+            ext: ""
+          - goos: windows
+            goarch: amd64
+            bins: "kikite-ctl kikite-obs"
+            ext: ".exe"
+          - goos: windows
+            goarch: arm64
+            bins: "kikite-ctl kikite-obs"
+            ext: ".exe"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build target binaries
+        shell: bash
+        env:
+          TARGET_GOOS: ${{ matrix.goos }}
+          TARGET_GOARCH: ${{ matrix.goarch }}
+          TARGET_BINS: ${{ matrix.bins }}
+          TARGET_EXT: ${{ matrix.ext }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="$(mktemp -d)"
+          for bin in ${TARGET_BINS}; do
+            echo "Building ${bin}${TARGET_EXT} for ${TARGET_GOOS}/${TARGET_GOARCH}..."
+            CGO_ENABLED=0 GOOS="${TARGET_GOOS}" GOARCH="${TARGET_GOARCH}" \
+              go build -trimpath -ldflags="-s -w" \
+              -o "${OUT_DIR}/${bin}${TARGET_EXT}" \
+              "./cmd/${bin}"
+          done
+          ls -lh "${OUT_DIR}"

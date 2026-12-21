@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.kikite.sketchybar</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <!-- Update this path if kikite-sketchybar is installed elsewhere (e.g. ~/.local/bin/kikite-sketchybar) -->
+        <string>/usr/local/bin/kikite-sketchybar</string>
+        <string>--item</string>
+        <string>kikite</string>
+        <!-- Optionally add a cover flag string here to export album art to background.image (see README.md) -->
+    </array>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <!-- Include Homebrew paths so sketchybar can be located when launched by launchd -->
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>KeepAlive</key>
+    <true/>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+
+    <key>StandardErrorPath</key>
+    <string>/tmp/kikite-sketchybar.err.log</string>
+</dict>
+</plist>

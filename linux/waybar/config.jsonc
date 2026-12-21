@@ -1,12 +1,12 @@
 {
   "custom/kikite": {
-    "exec": "python3 ~/.config/waybar/scripts/kikite-waybar.py",
+    "exec": "kikite-waybar",
     "return-type": "json",
     "restart-interval": 5,
     "on-click": "kikite-ctl play-pause",
     "on-click-right": "kikite-ctl next",
     "on-click-middle": "kikite-ctl star",
-    "on-scroll-up": "kikite-ctl seek-by +5000",
-    "on-scroll-down": "kikite-ctl seek-by -5000"
+    "on-scroll-up": "kikite-ctl volume +5%",
+    "on-scroll-down": "kikite-ctl volume -5%"
   }
 }

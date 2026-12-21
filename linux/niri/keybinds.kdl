@@ -1,0 +1,22 @@
+// Kikite keybinds for Niri (merge into the `binds` block in ~/.config/niri/config.kdl)
+// Requires compiled `kikite-ctl` on PATH (install with `make install`).
+
+binds {
+    XF86AudioPlay allow-when-locked=true { spawn "kikite-ctl" "play-pause"; }
+    XF86AudioPause allow-when-locked=true { spawn "kikite-ctl" "play-pause"; }
+    XF86AudioNext allow-when-locked=true { spawn "kikite-ctl" "next"; }
+    XF86AudioPrev allow-when-locked=true { spawn "kikite-ctl" "prev"; }
+    XF86AudioStop allow-when-locked=true { spawn "kikite-ctl" "stop"; }
+
+    // Kikite playback volume
+    Mod+Alt+Up allow-when-locked=true { spawn "kikite-ctl" "volume" "+5%"; }
+    Mod+Alt+Down allow-when-locked=true { spawn "kikite-ctl" "volume" "-5%"; }
+
+    // Seek forward / backward by 5 seconds
+    Mod+Alt+Right { spawn "kikite-ctl" "seek-by" "+5000"; }
+    Mod+Alt+Left { spawn "kikite-ctl" "seek-by" "-5000"; }
+
+    // Toggle Kikite window and star current track
+    Mod+Shift+M { spawn "kikite-ctl" "toggle-window"; }
+    Mod+Alt+S { spawn "kikite-ctl" "star"; }
+}

@@ -1,0 +1,184 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version tag (e.g. v1.0.0). Defaults to the git ref name on tag runs."
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Determine release version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_VERSION}" ]; then
+            VERSION="${INPUT_VERSION}"
+          elif [ "${REF_TYPE}" = "tag" ]; then
+            VERSION="${REF_NAME}"
+          else
+            VERSION="v0.0.0-${GITHUB_SHA::7}"
+          fi
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Release version: ${VERSION}"
+
+      - name: Vet & Test
+        run: |
+          go vet ./...
+          go test -race ./...
+
+      - name: Build Linux archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist stage
+          for arch in amd64 arm64; do
+            name="kikite-integrations-${VERSION}-linux-${arch}"
+            dest="stage/${name}"
+            rm -rf "${dest}"
+            mkdir -p "${dest}"
+
+            for bin in kikite-ctl kikite-obs kikite-waybar kikite-polybar; do
+              CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" go build \
+                -trimpath \
+                -ldflags="-s -w -X main.version=${VERSION}" \
+                -o "${dest}/${bin}" \
+                "./cmd/${bin}"
+            done
+
+            if [ -d linux ]; then
+              cp -R linux "${dest}/linux"
+              find "${dest}/linux" -type d -name '__pycache__' -exec rm -rf {} +
+              find "${dest}/linux" -type f -name '*.py[cod]' -delete
+            fi
+            if [ -f obs/README.md ]; then
+              mkdir -p "${dest}/obs"
+              cp obs/README.md "${dest}/obs/README.md"
+            fi
+            if [ -f README.md ]; then
+              cp README.md "${dest}/"
+            fi
+            if [ -f LICENSE ]; then
+              cp LICENSE "${dest}/"
+            fi
+
+            tar -czf "dist/${name}.tar.gz" -C stage "${name}"
+          done
+
+      - name: Build macOS archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist stage
+          for arch in amd64 arm64; do
+            name="kikite-integrations-${VERSION}-darwin-${arch}"
+            dest="stage/${name}"
+            rm -rf "${dest}"
+            mkdir -p "${dest}"
+
+            for bin in kikite-ctl kikite-obs kikite-sketchybar; do
+              CGO_ENABLED=0 GOOS=darwin GOARCH="${arch}" go build \
+                -trimpath \
+                -ldflags="-s -w -X main.version=${VERSION}" \
+                -o "${dest}/${bin}" \
+                "./cmd/${bin}"
+            done
+
+            if [ -d macos ]; then
+              cp -R macos "${dest}/macos"
+              find "${dest}/macos" -type d -name '__pycache__' -exec rm -rf {} +
+              find "${dest}/macos" -type f -name '*.py[cod]' -delete
+            fi
+            if [ -f obs/README.md ]; then
+              mkdir -p "${dest}/obs"
+              cp obs/README.md "${dest}/obs/README.md"
+            fi
+            if [ -f README.md ]; then
+              cp README.md "${dest}/"
+            fi
+            if [ -f LICENSE ]; then
+              cp LICENSE "${dest}/"
+            fi
+
+            tar -czf "dist/${name}.tar.gz" -C stage "${name}"
+          done
+
+      - name: Build Windows archives
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist stage
+          for arch in amd64 arm64; do
+            name="kikite-integrations-${VERSION}-windows-${arch}"
+            dest="stage/${name}"
+            rm -rf "${dest}"
+            mkdir -p "${dest}"
+
+            for bin in kikite-ctl kikite-obs; do
+              CGO_ENABLED=0 GOOS=windows GOARCH="${arch}" go build \
+                -trimpath \
+                -ldflags="-s -w -X main.version=${VERSION}" \
+                -o "${dest}/${bin}.exe" \
+                "./cmd/${bin}"
+            done
+
+            if [ -d windows ]; then
+              cp -R windows "${dest}/windows"
+            fi
+            if [ -f obs/README.md ]; then
+              mkdir -p "${dest}/obs"
+              cp obs/README.md "${dest}/obs/README.md"
+            fi
+            if [ -f README.md ]; then
+              cp README.md "${dest}/"
+            fi
+            if [ -f LICENSE ]; then
+              cp LICENSE "${dest}/"
+            fi
+
+            (cd stage && zip -rq "${GITHUB_WORKSPACE}/dist/${name}.zip" "${name}")
+          done
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          LC_ALL=C sha256sum *.tar.gz *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.VERSION }}
+          name: "kikite-integrations ${{ env.VERSION }}"
+          generate_release_notes: true
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/SHA256SUMS.txt

@@ -1,6 +1,6 @@
-__pycache__/
-*.py[cod]
+/bin/
+/dist/
+*.exe
+*.tmp
 .DS_Store
 Thumbs.db
-.venv/
-*.tmp

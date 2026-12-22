@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # AGS Integration
 
 AGS (Aylur's GTK Shell) is a TypeScript/GJS-based Wayland shell. This integration streams live state from **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop using `kikite-waybar` or `kikite-ctl watch --json` via `Subprocess`.

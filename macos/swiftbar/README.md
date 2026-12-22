@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # SwiftBar Integration (macOS)
 
 SwiftBar is a macOS menu bar app that runs shell scripts. This integration queries and controls **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop using `kikite-ctl`.

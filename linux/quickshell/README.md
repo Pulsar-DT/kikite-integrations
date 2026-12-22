@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # Quickshell Integration
 
 Quickshell is a QML-based Wayland shell. This integration streams live state from **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop using `kikite-waybar` (Waybar-formatted SSE JSON) or `kikite-ctl watch --json` (raw IPC v1 state JSON) as subprocesses.

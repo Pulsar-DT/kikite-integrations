@@ -59,14 +59,14 @@ func main() {
 | **`kikite-waybar`** | [✓](./linux/waybar/README.zh-CN.md) | — | — | 零轮询实时 SSE Waybar JSON 模块，内置 Pango 标记转义 |
 | **`kikite-polybar`** | [✓](./linux/polybar/README.zh-CN.md) | — | — | 实时 SSE Polybar `tail = true` 模块 |
 | **窗口管理器快捷键** | [hyprland/](./linux/hyprland/) · [sway/](./linux/sway/) · [niri/](./linux/niri/) | — | — | 开箱即用的快捷键配置，直接调用 `kikite-ctl` |
-| **Quickshell** | [✓](./linux/quickshell/README.md) | — | — | 通过 `kikite-waybar` 或 `kikite-ctl watch --json` 子进程接入 QML Shell |
-| **AGS** | [✓](./linux/ags/README.md) | — | — | 通过 `Subprocess` API 实现的 TypeScript/GJS Shell 集成 |
-| **Eww** | [✓](./linux/eww/README.md) | — | — | 通过 `deflisten` 或 `defpoll` 接入 Yuck 小部件系统 |
+| **Quickshell** | [✓](./linux/quickshell/README.zh-CN.md) | — | — | 通过 `kikite-waybar` 或 `kikite-ctl watch --json` 子进程接入 QML Shell |
+| **AGS** | [✓](./linux/ags/README.zh-CN.md) | — | — | 通过 `Subprocess` API 实现的 TypeScript/GJS Shell 集成 |
+| **Eww** | [✓](./linux/eww/README.zh-CN.md) | — | — | 通过 `deflisten` 或 `defpoll` 接入 Yuck 小部件系统 |
 | **Plasma 小部件** | [✓](./plasma/kikite/README.zh-CN.md) | — | — | KDE Plasma 6 Plasmoid：带专辑封面、进度条与主题化播放控制的正在播放卡片 |
 | **`denial_kikite`** | [✓](./denial/README.zh-CN.md) | — | — | Denial 合成器插件：正在播放卡片与控制、快捷磁贴与操作、封面可视化、SSE 同步歌词浮层、启动器搜索、状态栏标识与窗口规则 |
 | **`kikite-sketchybar`** | — | [✓](./macos/sketchybar/README.zh-CN.md) | — | 实时 SSE SketchyBar 辅助守护进程，支持可选 `/cover` 封面缓存及 LaunchAgent plist |
-| **Raycast** | — | [✓](./macos/raycast/README.md) | — | 基于 `ShellScript` API 调用 `kikite-ctl` 的 TypeScript 扩展 |
-| **SwiftBar** | — | [✓](./macos/swiftbar/README.md) | — | 基于 `kikite-ctl` 的 Shell 菜单栏插件 |
+| **Raycast** | — | [✓](./macos/raycast/README.zh-CN.md) | — | 基于 `ShellScript` API 调用 `kikite-ctl` 的 TypeScript 扩展 |
+| **SwiftBar** | — | [✓](./macos/swiftbar/README.zh-CN.md) | — | 基于 `kikite-ctl` 的 Shell 菜单栏插件 |
 | **PowerShell** | — | — | [✓](./windows/powershell/README.zh-CN.md) | 原生 `KikiteIpc.psm1` 模块（含 `Watch-KikiteState`、`Get-KikiteLivePosition` 与 Pester 单元测试） |
 | **AutoHotkey v2** | — | — | [✓](./windows/autohotkey/README.zh-CN.md) | 零依赖全局媒体、音量、进度跳转、随机/循环与收藏快捷键 |
 | **`kikite-obs`** | [✓](./obs/README.zh-CN.md) | [✓](./obs/README.zh-CN.md) | [✓](./obs/README.zh-CN.md) | 面向 OBS Studio 的原子写入式正在播放文本与 `/cover` 封面导出工具 |

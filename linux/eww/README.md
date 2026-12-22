@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # Eww Integration
 
 Eww (ElKowars wacky widgets) is a Yuck-based widget system for Wayland/X11. This integration streams live updates from **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop with `kikite-waybar` via `deflisten` (zero polling) or queries snapshots with `kikite-ctl status --json`.

@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # Raycast Integration (macOS)
 
 Raycast is a TypeScript/React extension system for macOS. This integration controls and inspects **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop using `kikite-ctl` via Raycast's `ShellScript` API.

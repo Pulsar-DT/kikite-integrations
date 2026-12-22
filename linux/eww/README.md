@@ -1,6 +1,10 @@
 # Eww Integration
 
-Eww (ElKowars wacky widgets) is a Yuck-based widget system for Wayland/X11. This integration streams live updates with `kikite-waybar` via `deflisten` (zero polling) or queries snapshots with `kikite-ctl status --json`.
+Eww (ElKowars wacky widgets) is a Yuck-based widget system for Wayland/X11. This integration streams live updates from **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop with `kikite-waybar` via `deflisten` (zero polling) or queries snapshots with `kikite-ctl status --json`.
+
+## Prerequisites
+
+Install `kikite-ctl` and `kikite-waybar` onto your `PATH` from the pinned rolling [**Latest Integrations**](https://github.com/Pulsar-DT/kikite-integrations/releases/tag/latest) release, per-integration releases (`kikite-ctl/v*`, `kikite-waybar/v*`), or `make install`. See [`cli/README.md`](../../cli/README.md) and [`linux/waybar/README.md`](../waybar/README.md).
 
 ## Setup
 
@@ -39,4 +43,4 @@ Add to your Eww config (`~/.config/eww/eww.yuck`):
 
 Eww `eventbox` widgets support `:onclick`, `:onrightclick`, `:onmiddleclick`, and `:onscroll` directly in Yuck.
 
-See [`cmd/kikite-ctl/`](../../cmd/kikite-ctl/) for all available commands.
+See [`cli/README.md`](../../cli/README.md) for all available `kikite-ctl` commands and [`kikite/docs/ipc.md`](https://github.com/Pulsar-DT/kikite/blob/main/docs/ipc.md) for the IPC v1 payload schema.

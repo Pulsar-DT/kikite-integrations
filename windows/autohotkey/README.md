@@ -1,16 +1,27 @@
 # AutoHotkey v2 Global Hotkeys (`kikite-hotkeys.ahk`)
 
-Lightweight Windows global hotkeys for Kikite Desktop using native **WinHTTP** (`WinHttp.WinHttpRequest.5.1`) directly over IPC v1:
+Lightweight Windows global hotkeys for **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop using native **WinHTTP** (`WinHttp.WinHttpRequest.5.1`) directly over IPC Protocol `v1`:
 
 - **Zero external dependencies** (no Python, no curl, no PowerShell)
 - **Instant execution** with **no console window flash**
-- **Auto-discovery** of `%LOCALAPPDATA%\kikite\ipc.json` (with `KIKITE_IPC_URL` override and `http://127.0.0.1:47823` fallback)
+- **Direct loopback transport** (`SetProxy(1)` bypasses system/VPN proxies so local IPC is never routed through a proxy)
+- **Auto-discovery** of `%LOCALAPPDATA%\kikite\ipc.json` (fallback `%APPDATA%\kikite\ipc.json`, with `KIKITE_IPC_URL` override and `http://127.0.0.1:47823` fallback)
 - Fails silently when Kikite is not running
+
+See [`kikite/docs/ipc.md`](https://github.com/Pulsar-DT/kikite/blob/main/docs/ipc.md) for the full IPC v1 specification.
 
 ## Installation
 
 1. Install [AutoHotkey v2.0+](https://www.autohotkey.com/) (or via winget: `winget install AutoHotkey.AutoHotkey`).
-2. Double-click `kikite-hotkeys.ahk` to start it in the system tray (hovering the tray icon shows **Kikite Global Hotkeys**).
+2. Download `kikite-windows-scripts-<version>.zip` from the pinned rolling [**Latest Integrations**](https://github.com/Pulsar-DT/kikite-integrations/releases/tag/latest) release or a pinned `windows-scripts/v*` tag on [GitHub Releases](https://github.com/Pulsar-DT/kikite-integrations/releases) and extract it:
+
+   ```powershell
+   $ver = "v0.0.1"
+   Invoke-WebRequest -Uri "https://github.com/Pulsar-DT/kikite-integrations/releases/download/windows-scripts/$ver/kikite-windows-scripts-$ver.zip" -OutFile "kikite-windows-scripts.zip"
+   Expand-Archive kikite-windows-scripts.zip -DestinationPath "$env:LOCALAPPDATA\Programs\kikite-windows-scripts" -Force
+   ```
+
+3. Double-click `autohotkey\kikite-hotkeys.ahk` to start it in the system tray (hovering the tray icon shows **Kikite Global Hotkeys**).
 
 ## Start Automatically with Windows
 

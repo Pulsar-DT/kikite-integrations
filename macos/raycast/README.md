@@ -1,6 +1,10 @@
-# Raycast Integration
+# Raycast Integration (macOS)
 
-Raycast is a TypeScript/React extension system for macOS. This integration uses `kikite-ctl` via Raycast's `ShellScript` API.
+Raycast is a TypeScript/React extension system for macOS. This integration controls and inspects **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop using `kikite-ctl` via Raycast's `ShellScript` API.
+
+## Prerequisites
+
+Install `kikite-ctl` onto your `PATH` (for example `/usr/local/bin/kikite-ctl` or `/opt/homebrew/bin/kikite-ctl`) from the pinned rolling [**Latest Integrations**](https://github.com/Pulsar-DT/kikite-integrations/releases/tag/latest) release (`kikite-ctl-<version>-darwin-{arm64,amd64}.tar.gz`), a pinned `kikite-ctl/v*` release, or `make install`. See [`cli/README.md`](../../cli/README.md).
 
 ## Setup
 
@@ -76,4 +80,4 @@ export default async function () {
 
 ## Controls
 
-Raycast commands can be bound to hotkeys or invoked from the command palette. See [`cmd/kikite-ctl/`](../../cmd/kikite-ctl/) for all available commands.
+Raycast commands can be bound to hotkeys or invoked from the command palette. See [`cli/README.md`](../../cli/README.md) for all available `kikite-ctl` commands and [`kikite/docs/ipc.md`](https://github.com/Pulsar-DT/kikite/blob/main/docs/ipc.md) for the IPC v1 payload schema.

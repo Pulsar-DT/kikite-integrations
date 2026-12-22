@@ -1,6 +1,10 @@
 # Quickshell Integration
 
-Quickshell is a QML-based Wayland shell. This integration uses `kikite-waybar` (SSE streamer) or `kikite-ctl watch --json` (JSON streamer) as subprocesses.
+Quickshell is a QML-based Wayland shell. This integration streams live state from **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop using `kikite-waybar` (Waybar-formatted SSE JSON) or `kikite-ctl watch --json` (raw IPC v1 state JSON) as subprocesses.
+
+## Prerequisites
+
+Install `kikite-ctl` (and `kikite-waybar` if using the pre-formatted stream) onto your `PATH` from the pinned rolling [**Latest Integrations**](https://github.com/Pulsar-DT/kikite-integrations/releases/tag/latest) release, per-integration releases (`kikite-ctl/v*`, `kikite-waybar/v*`), or `make install`. See [`cli/README.md`](../../cli/README.md) and [`linux/waybar/README.md`](../waybar/README.md).
 
 ## Setup
 
@@ -25,7 +29,7 @@ Process {
 }
 ```
 
-Or use `kikite-ctl watch --json` for raw state JSON:
+Or use `kikite-ctl watch --json` for raw IPC v1 state JSON:
 
 ```qml
 Process {
@@ -48,4 +52,4 @@ MouseArea {
 }
 ```
 
-See [`cmd/kikite-ctl/`](../../cmd/kikite-ctl/) for all available commands.
+See [`cli/README.md`](../../cli/README.md) for all available `kikite-ctl` commands and [`kikite/docs/ipc.md`](https://github.com/Pulsar-DT/kikite/blob/main/docs/ipc.md) for the IPC v1 payload schema.

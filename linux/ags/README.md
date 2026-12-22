@@ -1,6 +1,10 @@
 # AGS Integration
 
-AGS (Aylur's GTK Shell) is a TypeScript/GJS-based Wayland shell. This integration uses `kikite-waybar` or `kikite-ctl watch` via `Subprocess`.
+AGS (Aylur's GTK Shell) is a TypeScript/GJS-based Wayland shell. This integration streams live state from **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop using `kikite-waybar` or `kikite-ctl watch --json` via `Subprocess`.
+
+## Prerequisites
+
+Install `kikite-ctl` (and `kikite-waybar` if using the pre-formatted stream) onto your `PATH` from the pinned rolling [**Latest Integrations**](https://github.com/Pulsar-DT/kikite-integrations/releases/tag/latest) release, per-integration releases (`kikite-ctl/v*`, `kikite-waybar/v*`), or `make install`. See [`cli/README.md`](../../cli/README.md) and [`linux/waybar/README.md`](../waybar/README.md).
 
 ## Setup
 
@@ -23,7 +27,7 @@ kikite.connect('stdout', (_, line) => {
 kikite.start()
 ```
 
-Or use `kikite-ctl watch --json` for raw state:
+Or use `kikite-ctl watch --json` for raw IPC v1 state:
 
 ```javascript
 const kikite = new Subprocess({
@@ -45,4 +49,4 @@ Bind keys or click handlers:
 widget.onPrimaryClick = () => Utils.execAsync(['kikite-ctl', 'play-pause'])
 ```
 
-See [`cmd/kikite-ctl/`](../../cmd/kikite-ctl/) for all available commands.
+See [`cli/README.md`](../../cli/README.md) for all available `kikite-ctl` commands and [`kikite/docs/ipc.md`](https://github.com/Pulsar-DT/kikite/blob/main/docs/ipc.md) for the IPC v1 payload schema.

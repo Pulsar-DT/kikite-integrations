@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # Kikite Plasma 6 Widget
 
 KDE Plasma 6 plasmoid (`org.kikite.plasmoid`) for **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop displaying the current track with album cover art, playback progress bar, and Plasma-themed media controls.

@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # SketchyBar Integration (macOS)
 
 A native Go, zero-polling SSE helper (`kikite-sketchybar`) for **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop that updates a SketchyBar item whenever playback state changes, with optional album cover art export from `GET /cover`.

@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # `kikite-ctl` CLI
 
 Native Go CLI (zero external dependencies) for inspecting and controlling **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop via IPC Protocol `v1` on **Linux, macOS, and Windows**.

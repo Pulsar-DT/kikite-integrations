@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # Kikite Integrations
 
 Official desktop integrations and **Go SDK** for **[Kikite](https://github.com/Pulsar-DT/kikite)** (companion client to **[Onzoku](https://github.com/Pulsar-DT/onzoku)**) built on the cross-platform **Kikite Desktop IPC Protocol (`v1`)**.

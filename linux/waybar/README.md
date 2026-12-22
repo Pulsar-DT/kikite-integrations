@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # Waybar Module (`kikite-waybar`)
 
 Native Go SSE Waybar daemon (`kikite-waybar`) for **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop — updates instantaneously on track, play/pause, favorite, volume, or Listen-Along changes with zero polling and zero Python dependencies.

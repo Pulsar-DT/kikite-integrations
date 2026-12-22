@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # PowerShell Module (`KikiteIpc.psm1`)
 
 Native **Windows PowerShell 5.1+** and **PowerShell 7+** client module for controlling and streaming live state from **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop over IPC Protocol `v1` — zero Python, zero external dependencies.

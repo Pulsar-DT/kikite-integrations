@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # `pkg/ipc` — Official Go Client for Kikite Desktop IPC (`v1`)
 
 Zero-dependency (Go standard library only) client for the **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop IPC Protocol `v1` across **Linux, macOS, and Windows**.

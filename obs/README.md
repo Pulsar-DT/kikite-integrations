@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # OBS Studio Now-Playing Sync (`kikite-obs`)
 
 A native, single-binary, cross-platform (**Linux, macOS, Windows**) SSE watcher for **[Kikite](https://github.com/Pulsar-DT/kikite)** written in Go with zero runtime dependencies. It atomically writes current track metadata and album artwork from `/cover` to disk for OBS Studio Text and Image sources.

@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # Polybar Module (`kikite-polybar`)
 
 Native Go SSE Polybar `tail = true` daemon (`kikite-polybar`) for **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop — zero polling, zero Python dependencies, automatic `ipc.json` / Unix socket discovery, and automatic reconnection across restarts.

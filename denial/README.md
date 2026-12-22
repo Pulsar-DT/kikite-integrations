@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # `denial_kikite`
 
 A Denial desktop compositor plugin that integrates **[Kikite](https://github.com/Pulsar-DT/kikite)** playback, synced lyrics, album artwork, quick controls, and library search directly into the Denial shell.

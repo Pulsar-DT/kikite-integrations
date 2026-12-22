@@ -1,3 +1,5 @@
+**English** | [简体中文](README.zh-CN.md)
+
 # AutoHotkey v2 Global Hotkeys (`kikite-hotkeys.ahk`)
 
 Lightweight Windows global hotkeys for **[Kikite](https://github.com/Pulsar-DT/kikite)** Desktop using native **WinHTTP** (`WinHttp.WinHttpRequest.5.1`) directly over IPC Protocol `v1`:
